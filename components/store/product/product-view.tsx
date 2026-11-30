@@ -128,6 +128,16 @@ export function ProductView({
           {variants.length > 0 && !selected && product.compareAtPrice && (
             <p className="text-sm font-medium text-ghana-red">On sale — pick an option to see your saving</p>
           )}
+          <p className="text-sm text-muted-foreground">
+            {product.shippingFee > 0 ? (
+              <>
+                + <span className="numeric font-semibold text-foreground">{formatPrice(product.shippingFee)}</span> shipping to Accra
+                {qty > 1 && <span> each</span>}
+              </>
+            ) : (
+              <span className="font-semibold text-success">Free shipping to Accra</span>
+            )}
+          </p>
         </div>
 
         <div className="flex items-start gap-3 rounded-2xl bg-brand-50 p-4">

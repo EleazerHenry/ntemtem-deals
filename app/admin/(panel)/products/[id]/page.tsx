@@ -84,6 +84,7 @@ export default async function EditProductPage({ params }: Props) {
           compareAtPrice: product.compareAtPrice?.toString() ?? "",
           stockType: product.stockType,
           deliveryEstimate: product.deliveryEstimate,
+          shippingFee: product.shippingFee.toNumber() > 0 ? product.shippingFee.toString() : "",
           isActive: product.isActive,
           isFeatured: product.isFeatured,
           images: product.images,

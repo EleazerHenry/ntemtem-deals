@@ -69,6 +69,7 @@ model Product {
   images           String[] // array of Cloudinary URLs
   stockType        StockType @default(PREORDER)
   deliveryEstimate String    @default("10-12 days") // shown to customer
+  shippingFee      Decimal   @default(0) @db.Decimal(10, 2) // per item, to Accra — charged at checkout × quantity
   isActive         Boolean   @default(true) // show/hide without deleting
   isFeatured       Boolean   @default(false) // show on homepage
   hasVariants      Boolean   @default(false)

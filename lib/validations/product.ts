@@ -44,6 +44,24 @@ const optionalMoney = z.string().transform((raw, ctx): number | null => {
   return value === undefined ? z.NEVER : value;
 });
 
+/** Per-item shipping to Accra. Empty or 0 = free shipping. */
+const shippingMoney = z.string().transform((raw, ctx): number => {
+  const value = parseMoney(raw);
+  if (value === undefined) {
+    ctx.addIssue({ code: "custom", message: "Use numbers only, like 25 or 40.50. Leave empty for free shipping." });
+    return z.NEVER;
+  }
+  if (value !== null && value < 0) {
+    ctx.addIssue({ code: "custom", message: "Shipping can't be negative." });
+    return z.NEVER;
+  }
+  if (value !== null && value > 10000) {
+    ctx.addIssue({ code: "custom", message: "That shipping fee looks too high — check for an extra zero." });
+    return z.NEVER;
+  }
+  return value ?? 0;
+});
+
 export const STOCK_TYPES = ["PREORDER", "IN_STOCK"] as const;
 
 export const PRICE_CHANGES = ["same", "more", "less"] as const;
@@ -107,8 +125,11 @@ export const productFormSchema = z
     deliveryEstimate: z
       .string()
       .trim()
-      .min(1, "Tell customers how long delivery takes, e.g. 10-12 days.")
-      .max(40, "Keep the delivery time short, e.g. 10-12 days."),
+      .min(1, "Tell customers how long it takes to arrive, e.g. 10–14 days.")
+      .max(40, "Keep it short, e.g. 10–14 days.")
+      // The arrival date on the product page is worked out from these numbers
+      .refine((v) => /\d/.test(v), "Include the number of days, e.g. 10–14 days."),
+    shippingFee: shippingMoney,
     isActive: z.boolean(),
     isFeatured: z.boolean(),
     images: z.array(z.url()).max(MAX_PHOTOS, `A product can have up to ${MAX_PHOTOS} photos — remove a few.`),

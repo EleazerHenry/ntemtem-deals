@@ -41,7 +41,7 @@ import {
 } from "@/lib/validations/product";
 
 const STORE_DOMAIN = "ntemtemdeals.com";
-const DELIVERY_PRESETS = ["10-12 days", "7-10 days", "2-3 days"];
+const DELIVERY_PRESETS = ["10-14 days", "10-12 days", "7-10 days"];
 const DESCRIPTION_MAX = 5000;
 
 // Order the fields appear in, so we focus the first problem on save
@@ -53,6 +53,7 @@ const FIELD_ORDER: (keyof ProductFormValues)[] = [
   "price",
   "compareAtPrice",
   "variants",
+  "shippingFee",
   "deliveryEstimate",
   "categoryId",
 ];
@@ -413,7 +414,7 @@ export function ProductForm({
             />
           </FormSection>
 
-          <FormSection title="Availability & delivery">
+          <FormSection title="Shipping & arrival" description="What the customer pays to get it to Accra, and how long it takes.">
             <RadioGroup
               value={values.stockType}
               onValueChange={(v) => update({ stockType: v as ProductFormValues["stockType"] })}
@@ -455,10 +456,25 @@ export function ProductForm({
             </RadioGroup>
 
             <Field
+              id={fieldId("shippingFee")}
+              label="Shipping fee (GH₵)"
+              optional
+              error={errors.shippingFee}
+              hint="Charged for each one they buy — 2 of these pay it twice. Leave empty for free shipping."
+            >
+              <MoneyInput
+                {...inputError("shippingFee")}
+                value={values.shippingFee}
+                onChange={(shippingFee) => update({ shippingFee })}
+                placeholder="0.00"
+              />
+            </Field>
+
+            <Field
               id={fieldId("deliveryEstimate")}
-              label="Delivery time"
+              label="Estimated arrival"
               error={errors.deliveryEstimate}
-              hint="Shown on the product page so customers know when to expect it."
+              hint="How long after the customer pays it reaches Accra, e.g. 10–14 days. The product page turns this into a date."
             >
               <Input
                 {...inputError("deliveryEstimate")}

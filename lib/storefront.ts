@@ -142,6 +142,8 @@ export type ProductPageData = {
   images: string[];
   stockType: "PREORDER" | "IN_STOCK";
   deliveryEstimate: string;
+  /** Per item, to Accra; 0 = free */
+  shippingFee: number;
   category: { name: string; slug: string };
   price: number;
   compareAtPrice: number | null;
@@ -171,6 +173,7 @@ export const getProductPage = cache(async (slug: string): Promise<ProductPageDat
       images: true,
       stockType: true,
       deliveryEstimate: true,
+      shippingFee: true,
       price: true,
       compareAtPrice: true,
       hasVariants: true,
@@ -194,6 +197,7 @@ export const getProductPage = cache(async (slug: string): Promise<ProductPageDat
     images: p.images,
     stockType: p.stockType,
     deliveryEstimate: p.deliveryEstimate,
+    shippingFee: p.shippingFee.toNumber(),
     category: p.category,
     price: base,
     compareAtPrice: onSale ? was : null,

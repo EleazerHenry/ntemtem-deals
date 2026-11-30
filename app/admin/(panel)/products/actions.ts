@@ -107,6 +107,7 @@ export async function saveProduct(
     compareAtPrice: data.compareAtPrice,
     stockType: data.stockType,
     deliveryEstimate: data.deliveryEstimate,
+    shippingFee: data.shippingFee,
     isActive: data.isActive,
     isFeatured: data.isFeatured,
     images: data.images,
