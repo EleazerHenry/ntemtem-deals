@@ -37,7 +37,7 @@ export default function TermsPage() {
 
         <h2>3. Prices and payment</h2>
         <p>
-          All prices are in Ghana Cedis (GH₵) and include any applicable taxes unless stated. Delivery fees are shown at checkout. Payment is made
+          All prices are in Ghana Cedis (GH₵) and include any applicable taxes unless stated. Each product shows its shipping fee, and your order&apos;s total shipping is shown at checkout. Payment is made
           upfront, securely, by Mobile Money or card through our payment partner, Paystack. Your order is confirmed once payment is received.
         </p>
 

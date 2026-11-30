@@ -17,7 +17,7 @@ import { formatPrice } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { checkoutFieldErrors, checkoutSchema, type CheckoutFieldErrors, type CheckoutInput } from "@/lib/validations/checkout";
 
-type Zone = { city: string; deliveryFee: number; estimatedDays: string; isPickup: boolean };
+type Zone = { city: string; estimatedDays: string; isPickup: boolean };
 type Applied = { code: string; discount: number; label: string };
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -69,10 +69,11 @@ export function CheckoutForm({
   const [summaryOpen, setSummaryOpen] = useState(false);
 
   const zone = zones.find((z) => z.city === form.city);
-  const deliveryFee = !zone ? null : form.method === "pickup" ? 0 : zone.deliveryFee;
+  // Shipping is per product (fee × quantity) — the same sum the server charges
+  const shipping = cart?.shipping ?? 0;
   const subtotal = cart?.subtotal ?? 0;
   const discount = applied?.discount ?? 0;
-  const total = round2(Math.max(0, subtotal - discount) + (deliveryFee ?? 0));
+  const total = round2(Math.max(0, subtotal - discount) + shipping);
   const unavailable = cart?.lines.some((l) => l.unavailable);
 
   // A cart change can change the discount (or make the code invalid) — re-check it
@@ -181,9 +182,9 @@ export function CheckoutForm({
   const summary = (
     <Summary
       cart={cart}
-      zone={zone}
-      deliveryFee={deliveryFee}
+      shipping={shipping}
       method={form.method}
+      pickupCity={form.method === "pickup" ? zone?.city : undefined}
       applied={applied}
       total={total}
       codeInput={codeInput}
@@ -270,7 +271,7 @@ export function CheckoutForm({
                   <span className="flex items-center gap-1.5 font-semibold">
                     <MapPin className="size-4 text-brand-700" /> {z.city}
                   </span>
-                  <span className="numeric mt-1 block text-sm text-muted-foreground">Delivery {formatPrice(z.deliveryFee)}</span>
+                  <span className="mt-1 block text-sm text-muted-foreground">Delivery within {z.city}</span>
                   {z.isPickup && <span className="mt-1 block text-xs font-medium text-success">Free pickup available</span>}
                 </button>
               ))}
@@ -283,7 +284,7 @@ export function CheckoutForm({
             <div role="radiogroup" aria-label="Delivery or pickup" className="grid grid-cols-2 gap-3">
               {(
                 [
-                  { value: "delivery", icon: Truck, title: "Deliver to me", note: formatPrice(zone.deliveryFee) },
+                  { value: "delivery", icon: Truck, title: "Deliver to me", note: `Within ${zone.city}` },
                   { value: "pickup", icon: Store, title: "I'll pick it up", note: "Free" },
                 ] as const
               ).map(({ value, icon: Icon, title, note }) => (
@@ -485,9 +486,9 @@ async function startPayment(orderNumber: string, key: string): Promise<string | 
 
 function Summary({
   cart,
-  zone,
-  deliveryFee,
+  shipping,
   method,
+  pickupCity,
   applied,
   total,
   codeInput,
@@ -498,8 +499,9 @@ function Summary({
   codeError,
 }: {
   cart: ReturnType<typeof useCart>["cart"];
-  zone: Zone | undefined;
-  deliveryFee: number | null;
+  shipping: number;
+  /** Set when collecting — changes the arrival wording */
+  pickupCity?: string;
   method: "delivery" | "pickup";
   applied: Applied | null;
   total: number;
@@ -578,11 +580,7 @@ function Summary({
       <dl className="space-y-2 border-t pt-4 text-sm">
         <Row label="Subtotal" value={formatPrice(cart.subtotal)} />
         {applied && <Row label={`Discount (${applied.code})`} value={`−${formatPrice(applied.discount)}`} className="text-success" />}
-        <Row
-          label={method === "pickup" ? "Pickup" : zone ? `Delivery to ${zone.city}` : "Delivery"}
-          value={deliveryFee === null ? "Choose your city" : deliveryFee === 0 ? "Free" : formatPrice(deliveryFee)}
-          muted={deliveryFee === null}
-        />
+        <Row label={method === "pickup" ? "Shipping (you collect)" : "Shipping to Accra"} value={shipping === 0 ? "Free" : formatPrice(shipping)} />
         <div className="flex items-baseline justify-between border-t pt-3">
           <dt className="font-semibold">Total</dt>
           <dd className="numeric font-heading text-2xl font-bold">{formatPrice(total)}</dd>
@@ -593,7 +591,7 @@ function Summary({
           You&apos;re saving <span className="numeric">{formatPrice(cart.savings + (applied?.discount ?? 0))}</span> on this order
         </p>
       )}
-      {cart.deliveryEstimate && <ArrivalNote estimate={cart.deliveryEstimate} pickupCity={method === "pickup" ? zone?.city : undefined} />}
+      {cart.deliveryEstimate && <ArrivalNote estimate={cart.deliveryEstimate} pickupCity={pickupCity} />}
     </div>
   );
 }

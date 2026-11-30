@@ -25,7 +25,7 @@ export default async function AdminLoginPage({
             Your store, <span className="text-brand-400">in your pocket.</span>
           </h2>
           <p className="text-lg text-paper/70">
-            Add products, follow orders and set delivery fees — from your phone or your laptop.
+            Add products, set their shipping and follow orders — from your phone or your laptop.
           </p>
         </div>
         <p className="eyebrow relative mt-16 text-paper/50">Fast Deals • Quality Products • To Ghana</p>

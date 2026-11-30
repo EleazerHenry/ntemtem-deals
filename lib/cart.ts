@@ -23,6 +23,8 @@ export type CartLine = {
   compareAtUnit: number | null;
   /** e.g. "10-12 days" */
   deliveryEstimate: string;
+  /** Shipping to Accra for ONE of these (0 = free); the line pays it × quantity */
+  shippingFee: number;
   quantity: number;
   lineTotal: number;
   /** Set when the product/option was hidden since it was added — excluded from the subtotal */
@@ -35,11 +37,13 @@ export type CartView = {
   subtotal: number;
   /** Total saved against compare-at prices */
   savings: number;
+  /** Each item's shipping fee × its quantity, added up */
+  shipping: number;
   /** The longest delivery time in the cart, e.g. "10-12 days" — null when empty */
   deliveryEstimate: string | null;
 };
 
-export const EMPTY_CART: CartView = { lines: [], count: 0, subtotal: 0, savings: 0, deliveryEstimate: null };
+export const EMPTY_CART: CartView = { lines: [], count: 0, subtotal: 0, savings: 0, shipping: 0, deliveryEstimate: null };
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -122,7 +126,17 @@ export async function loadCartView(cartId: string): Promise<CartView> {
       productId: true,
       variantId: true,
       product: {
-        select: { slug: true, name: true, images: true, price: true, compareAtPrice: true, deliveryEstimate: true, isActive: true, hasVariants: true },
+        select: {
+          slug: true,
+          name: true,
+          images: true,
+          price: true,
+          compareAtPrice: true,
+          deliveryEstimate: true,
+          shippingFee: true,
+          isActive: true,
+          hasVariants: true,
+        },
       },
       variant: { select: { name: true, priceAdjustment: true, isActive: true, imageUrl: true } },
     },
@@ -148,6 +162,7 @@ export async function loadCartView(cartId: string): Promise<CartView> {
       unitPrice,
       compareAtUnit,
       deliveryEstimate: product.deliveryEstimate,
+      shippingFee: product.shippingFee.toNumber(),
       quantity: item.quantity,
       lineTotal: round2(unitPrice * item.quantity),
       unavailable,
@@ -160,13 +175,14 @@ export async function loadCartView(cartId: string): Promise<CartView> {
     count: ok.reduce((n, l) => n + l.quantity, 0),
     subtotal: round2(ok.reduce((sum, l) => sum + l.lineTotal, 0)),
     savings: round2(ok.reduce((sum, l) => sum + (l.compareAtUnit ? (l.compareAtUnit - l.unitPrice) * l.quantity : 0), 0)),
+    shipping: round2(ok.reduce((sum, l) => sum + l.shippingFee * l.quantity, 0)),
     deliveryEstimate: longestEstimate(ok.map((l) => l.deliveryEstimate)),
   };
 }
 
 /** The estimate with the latest upper bound — "10-12 days" beats "7-10 days". */
 function longestEstimate(estimates: string[]) {
-  const upper = (e: string) => Math.max(...(e.match(/d+/g)?.map(Number) ?? [0]));
+  const upper = (e: string) => Math.max(...(e.match(/\d+/g)?.map(Number) ?? [0]));
   return estimates.reduce<string | null>((best, e) => (best === null || upper(e) > upper(best) ? e : best), null);
 }
 

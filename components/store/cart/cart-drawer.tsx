@@ -70,7 +70,11 @@ export function CartDrawer() {
                   You&apos;re saving <span className="numeric">{formatPrice(cart!.savings)}</span>
                 </p>
               )}
-              <p className="-mt-2 text-sm text-muted-foreground">Delivery fee and any discount code are added at checkout.</p>
+              <p className="-mt-2 flex justify-between text-sm text-muted-foreground">
+                <span>Shipping to Accra</span>
+                <span className="numeric font-medium text-foreground">{cart!.shipping === 0 ? "Free" : formatPrice(cart!.shipping)}</span>
+              </p>
+              <p className="-mt-3 text-sm text-muted-foreground">Any discount code is added at checkout.</p>
               {cart!.deliveryEstimate && <ArrivalNote estimate={cart!.deliveryEstimate} />}
               {count > 0 ? (
                 <SheetClose asChild>

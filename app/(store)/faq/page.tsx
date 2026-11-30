@@ -74,7 +74,7 @@ export default async function FaqPage() {
       a: (
         <>
           <p>
-            Within {listCities(cities)}. The delivery fee is shown clearly at checkout before you pay.
+            Within {listCities(cities)}. Each product shows its shipping fee to Accra, and your total shipping is shown clearly at checkout before you pay.
             {pickup.length > 0 && ` Free pickup is available in ${listCities(pickup)} — choose it at checkout.`}
           </p>
           <p>

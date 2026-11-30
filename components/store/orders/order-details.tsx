@@ -40,7 +40,7 @@ export function OrderSummaryCard({ order }: { order: OrderView }) {
         {order.discount > 0 && (
           <Row label={`Discount${order.couponCode ? ` (${order.couponCode})` : ""}`} value={`−${formatPrice(order.discount)}`} className="text-success" />
         )}
-        <Row label={order.pickup ? "Pickup" : `Delivery to ${order.deliveryCity}`} value={order.deliveryFee === 0 ? "Free" : formatPrice(order.deliveryFee)} />
+        <Row label={order.pickup ? "Shipping (you collect)" : `Shipping to ${order.deliveryCity}`} value={order.deliveryFee === 0 ? "Free" : formatPrice(order.deliveryFee)} />
         <div className="flex items-baseline justify-between border-t pt-3">
           <dt className="font-semibold">{order.paymentStatus === "PAID" ? "Paid" : "Total"}</dt>
           <dd className="numeric font-heading text-2xl font-bold">{formatPrice(order.total)}</dd>

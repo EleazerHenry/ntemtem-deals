@@ -14,7 +14,6 @@ import {
   ShoppingBag,
   Tags,
   TicketPercent,
-  Truck,
   type LucideIcon,
 } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
@@ -42,7 +41,6 @@ const groups: { title: string; items: NavItem[] }[] = [
   {
     title: "Setup",
     items: [
-      { label: "Delivery fees", href: "/admin/delivery", icon: Truck },
       { label: "Settings", href: "/admin/settings", icon: Settings },
     ],
   },

@@ -67,7 +67,7 @@ export default async function AdminOrderPage({ params }: Props) {
             <dl className="mt-4 space-y-1.5 border-t pt-4 text-sm">
               <Row label="Subtotal" value={formatPrice(order.subtotal.toNumber())} />
               {order.discountAmount.toNumber() > 0 && <Row label={`Discount (${order.coupon?.code ?? "code"})`} value={`−${formatPrice(order.discountAmount.toNumber())}`} />}
-              <Row label={pickup ? "Pickup" : "Delivery"} value={order.deliveryFee.toNumber() === 0 ? "Free" : formatPrice(order.deliveryFee.toNumber())} />
+              <Row label={pickup ? "Shipping (collecting)" : "Shipping"} value={order.deliveryFee.toNumber() === 0 ? "Free" : formatPrice(order.deliveryFee.toNumber())} />
               <div className="flex justify-between border-t pt-2.5 text-base font-semibold">
                 <dt>Total</dt>
                 <dd className="numeric">{formatPrice(order.total.toNumber())}</dd>

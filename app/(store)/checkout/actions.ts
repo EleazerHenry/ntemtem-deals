@@ -6,7 +6,7 @@ import { Prisma } from "@prisma/client";
 import { sendVerificationEmail } from "@/lib/account";
 import { authOptions } from "@/lib/auth";
 import { loadCartView, resolveCart } from "@/lib/cart";
-import { checkCoupon, deliveryFeeFor, getDeliveryZones, isValidOrderKey, nextOrderNumber, orderKey, orderPath, orderTotal } from "@/lib/checkout";
+import { checkCoupon, getDeliveryZones, isValidOrderKey, servesCity, nextOrderNumber, orderKey, orderPath, orderTotal } from "@/lib/checkout";
 import { prisma } from "@/lib/prisma";
 import { LIMITS, clientIp, hit, waitLabel } from "@/lib/rate-limit";
 import {
@@ -71,8 +71,7 @@ export async function placeOrder(input: CheckoutInput): Promise<PlaceOrderResult
     }
 
     const zones = await getDeliveryZones();
-    const deliveryFee = deliveryFeeFor(zones, data.city, data.method);
-    if (deliveryFee === null) {
+    if (!servesCity(zones, data.city, data.method)) {
       return { ok: false, fieldErrors: { city: data.method === "pickup" ? "Free pickup isn't available in that city." : "We don't deliver to that city yet." } };
     }
 
@@ -83,7 +82,9 @@ export async function placeOrder(input: CheckoutInput): Promise<PlaceOrderResult
       coupon = { id: check.id, discount: check.discount, maxUses: check.maxUses };
     }
 
-    const total = orderTotal(view.subtotal, deliveryFee, coupon?.discount ?? 0);
+    // Shipping is per product (fee × quantity), recomputed from the database — never from the browser
+    const shipping = view.shipping;
+    const total = orderTotal(view.subtotal, shipping, coupon?.discount ?? 0);
     if (Math.abs(total - data.expectedTotal) > 0.009) {
       return {
         ok: false,
@@ -139,7 +140,7 @@ export async function placeOrder(input: CheckoutInput): Promise<PlaceOrderResult
                 deliveryArea: data.method === "pickup" ? "Free pickup" : data.area,
                 deliveryLandmark: data.landmark || null,
                 subtotal: view.subtotal,
-                deliveryFee,
+                deliveryFee: shipping, // the order's shipping total
                 discountAmount: coupon?.discount ?? 0,
                 couponId: coupon?.id ?? null,
                 total,

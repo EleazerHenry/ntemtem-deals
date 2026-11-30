@@ -5,19 +5,18 @@ import { prisma } from "@/lib/prisma";
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
-export type Zone = { city: string; deliveryFee: number; estimatedDays: string; isPickup: boolean };
+/** Where we deliver. The charge itself is per product (shippingFee), not per city. */
+export type Zone = { city: string; estimatedDays: string; isPickup: boolean };
 
 export async function getDeliveryZones(): Promise<Zone[]> {
   const zones = await prisma.deliveryZone.findMany({ where: { isActive: true }, orderBy: { city: "asc" } });
-  return zones.map((z) => ({ city: z.city, deliveryFee: z.deliveryFee.toNumber(), estimatedDays: z.estimatedDays, isPickup: z.isPickup }));
+  return zones.map((z) => ({ city: z.city, estimatedDays: z.estimatedDays, isPickup: z.isPickup }));
 }
 
-/** Delivery fee for a city + method; null when the city isn't served (or pickup isn't offered there). */
-export function deliveryFeeFor(zones: Zone[], city: string, method: "delivery" | "pickup") {
+/** Whether we serve this city by this method (pickup only where a pickup point exists). */
+export function servesCity(zones: Zone[], city: string, method: "delivery" | "pickup") {
   const zone = zones.find((z) => z.city === city);
-  if (!zone) return null;
-  if (method === "pickup") return zone.isPickup ? 0 : null;
-  return zone.deliveryFee;
+  return !!zone && (method === "delivery" || zone.isPickup);
 }
 
 export type CouponCheck =
@@ -44,8 +43,8 @@ export async function checkCoupon(rawCode: string, subtotal: number, db: Prisma.
   return { ok: true, id: coupon.id, code: coupon.code, discount, label, maxUses: coupon.maxUses };
 }
 
-export function orderTotal(subtotal: number, deliveryFee: number, discount: number) {
-  return round2(Math.max(0, subtotal - discount) + deliveryFee);
+export function orderTotal(subtotal: number, shipping: number, discount: number) {
+  return round2(Math.max(0, subtotal - discount) + shipping);
 }
 
 /**

@@ -65,11 +65,10 @@ export default async function DeliveryPage() {
 
         <h2>Where we deliver, and fees</h2>
         <p>
-          We deliver within <strong>{listCities(zones.map((z) => z.city))}.</strong> The delivery fee is shown at checkout before you pay — no hidden
-          charges.
+          We deliver within <strong>{listCities(zones.map((z) => z.city))}.</strong> Each product shows its own shipping fee to Accra, and your order&apos;s shipping (each item&apos;s fee × how many you buy) is shown at checkout before you pay — no hidden charges.
         </p>
         {pickup.length > 0 && (
-          <p>Free pickup is available in {listCities(pickup)} — choose it at checkout to skip the delivery fee.</p>
+          <p>Free pickup is available in {listCities(pickup)} — choose it at checkout and collect it yourself.</p>
         )}
       </div>
       <OutsideAccraNote className="mt-5 max-w-[68ch]" />
