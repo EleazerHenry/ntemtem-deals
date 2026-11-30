@@ -2,6 +2,7 @@ import "server-only";
 import { cache } from "react";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { shippingFor } from "@/lib/shipping";
 
 // Read-only queries for the customer-facing store. Only live products appear.
 
@@ -142,7 +143,7 @@ export type ProductPageData = {
   images: string[];
   stockType: "PREORDER" | "IN_STOCK";
   deliveryEstimate: string;
-  /** Per item, to Accra; 0 = free */
+  /** What one item costs to ship to Accra (default applied when not set); 0 = free */
   shippingFee: number;
   category: { name: string; slug: string };
   price: number;
@@ -197,7 +198,7 @@ export const getProductPage = cache(async (slug: string): Promise<ProductPageDat
     images: p.images,
     stockType: p.stockType,
     deliveryEstimate: p.deliveryEstimate,
-    shippingFee: p.shippingFee.toNumber(),
+    shippingFee: shippingFor(p.shippingFee?.toNumber()),
     category: p.category,
     price: base,
     compareAtPrice: onSale ? was : null,

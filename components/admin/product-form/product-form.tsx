@@ -29,6 +29,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { formatGHS } from "@/lib/format";
 import { slugify } from "@/lib/slug";
+import { DEFAULT_SHIPPING_FEE } from "@/lib/shipping";
 import { cn } from "@/lib/utils";
 import {
   normalizeProductInput,
@@ -460,13 +461,13 @@ export function ProductForm({
               label="Shipping fee (GH₵)"
               optional
               error={errors.shippingFee}
-              hint="Charged for each one they buy — 2 of these pay it twice. Leave empty for free shipping."
+              hint={`Charged for each one they buy — 2 of these pay it twice. Leave empty to use the default GH₵${DEFAULT_SHIPPING_FEE}. Enter 0 for free shipping.`}
             >
               <MoneyInput
                 {...inputError("shippingFee")}
                 value={values.shippingFee}
                 onChange={(shippingFee) => update({ shippingFee })}
-                placeholder="0.00"
+                placeholder={`Default ${DEFAULT_SHIPPING_FEE}`}
               />
             </Field>
 

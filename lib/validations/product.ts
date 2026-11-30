@@ -44,11 +44,11 @@ const optionalMoney = z.string().transform((raw, ctx): number | null => {
   return value === undefined ? z.NEVER : value;
 });
 
-/** Per-item shipping to Accra. Empty or 0 = free shipping. */
-const shippingMoney = z.string().transform((raw, ctx): number => {
+/** Per-item shipping to Accra. Empty = not set (flat default applies), 0 = free. */
+const shippingMoney = z.string().transform((raw, ctx): number | null => {
   const value = parseMoney(raw);
   if (value === undefined) {
-    ctx.addIssue({ code: "custom", message: "Use numbers only, like 25 or 40.50. Leave empty for free shipping." });
+    ctx.addIssue({ code: "custom", message: "Use numbers only, like 25 or 40.50. Enter 0 for free shipping." });
     return z.NEVER;
   }
   if (value !== null && value < 0) {
@@ -59,7 +59,7 @@ const shippingMoney = z.string().transform((raw, ctx): number => {
     ctx.addIssue({ code: "custom", message: "That shipping fee looks too high — check for an extra zero." });
     return z.NEVER;
   }
-  return value ?? 0;
+  return value; // null = not set (flat default applies), 0 = free
 });
 
 export const STOCK_TYPES = ["PREORDER", "IN_STOCK"] as const;

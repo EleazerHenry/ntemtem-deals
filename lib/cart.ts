@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { shippingFor } from "@/lib/shipping";
 
 export const CART_COOKIE = "ntd_cart";
 export const MAX_QTY = 10;
@@ -162,7 +163,7 @@ export async function loadCartView(cartId: string): Promise<CartView> {
       unitPrice,
       compareAtUnit,
       deliveryEstimate: product.deliveryEstimate,
-      shippingFee: product.shippingFee.toNumber(),
+      shippingFee: shippingFor(product.shippingFee?.toNumber()),
       quantity: item.quantity,
       lineTotal: round2(unitPrice * item.quantity),
       unavailable,
