@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import { ArrowRight, Clock, MessageCircle, ShoppingBag, Truck } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -34,6 +35,8 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 }
 
 export default function StyleguidePage() {
+  // A developer reference page: not part of the live shop
+  if (process.env.VERCEL_ENV === "production") notFound();
   return (
     <main className="flex-1">
       <div className="ghana-stripe h-1" />
