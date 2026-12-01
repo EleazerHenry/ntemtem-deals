@@ -21,6 +21,8 @@ export const LIMITS = {
   orderPerIp: { limit: 10, windowSeconds: 10 * 60 },
   payPerIp: { limit: 20, windowSeconds: 10 * 60 },
   saveAccountPerIp: { limit: 6, windowSeconds: 60 * 60 },
+  // Two-step sign-in: codes are 6 digits, so tries are few (per account, at sign-in and in Settings)
+  twoFactorPerUser: { limit: 5, windowSeconds: 15 * 60 },
 } satisfies Record<string, Limit>;
 
 export type RateResult = { ok: boolean; retryAfterSeconds: number };

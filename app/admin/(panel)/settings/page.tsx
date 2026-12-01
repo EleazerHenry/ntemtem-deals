@@ -4,6 +4,7 @@ import { ShieldAlert } from "lucide-react";
 import { FormSection } from "@/components/admin/form-section";
 import { PageHeader } from "@/components/admin/page-header";
 import { ChangePasswordForm } from "@/components/admin/settings/change-password-form";
+import { TwoFactorCard } from "@/components/admin/settings/two-factor-card";
 import { requireAdmin } from "@/lib/dal";
 import { prisma } from "@/lib/prisma";
 import { SEED_PASSWORD } from "@/lib/validations/account";
@@ -12,7 +13,10 @@ export const metadata: Metadata = { title: "Settings" };
 
 export default async function AdminSettingsPage() {
   const admin = await requireAdmin();
-  const user = await prisma.user.findUnique({ where: { id: admin.id }, select: { passwordHash: true } });
+  const user = await prisma.user.findUnique({
+    where: { id: admin.id },
+    select: { passwordHash: true, twoFactorEnabled: true, twoFactorBackupCodes: true },
+  });
   const usingStarterPassword = !!user?.passwordHash && (await bcrypt.compare(SEED_PASSWORD, user.passwordHash));
 
   return (
@@ -41,6 +45,13 @@ export default async function AdminSettingsPage() {
             </p>
           )}
           <ChangePasswordForm />
+        </FormSection>
+
+        <FormSection title="Two-step sign-in (2FA)" description="A code from your phone as well as your password.">
+          <TwoFactorCard
+            email={admin.email}
+            status={{ enabled: !!user?.twoFactorEnabled, backupCodesLeft: user?.twoFactorBackupCodes.length ?? 0 }}
+          />
         </FormSection>
       </div>
     </>
