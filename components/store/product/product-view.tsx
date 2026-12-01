@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { BadgeCheck, Clock, MessageCircle, Minus, PackageCheck, Plus, ShoppingBag, Smartphone, Truck } from "lucide-react";
+import { BadgeCheck, Clock, Minus, PackageCheck, Plus, ShoppingBag, Smartphone, Truck } from "lucide-react";
+import { WhatsAppIcon } from "@/components/brand/whatsapp-icon";
 import { useCart } from "@/components/store/cart/cart-provider";
 import { ProductGallery } from "@/components/store/product/product-gallery";
 import { OsikaLine, PaymentMarks } from "@/components/store/payment-marks";
@@ -237,7 +238,7 @@ export function ProductView({
           {whatsapp && (
             <Button asChild size="xl" variant="outline" className="h-12 w-full">
               <a href={orderLink()} target="_blank" rel="noreferrer">
-                <MessageCircle data-icon="inline-start" /> Order on WhatsApp
+                <WhatsAppIcon data-icon="inline-start" /> Order on WhatsApp
               </a>
             </Button>
           )}

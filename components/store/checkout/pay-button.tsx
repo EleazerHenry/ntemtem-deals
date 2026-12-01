@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { CreditCard, Loader2, Lock, MessageCircle } from "lucide-react";
+import { CreditCard, Loader2, Lock } from "lucide-react";
+import { WhatsAppIcon } from "@/components/brand/whatsapp-icon";
 import { Button } from "@/components/ui/button";
 
 /** Starts a Paystack payment and sends the customer to Paystack's secure page. */
@@ -33,7 +34,7 @@ export function PayButton({
         </p>
         {whatsapp && (
           <a href={whatsapp} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 text-sm font-semibold text-brand-400 hover:underline">
-            <MessageCircle className="size-4" /> Pay via WhatsApp instead
+            <WhatsAppIcon className="size-4" /> Pay via WhatsApp instead
           </a>
         )}
       </div>

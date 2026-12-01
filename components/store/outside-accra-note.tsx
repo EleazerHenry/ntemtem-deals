@@ -1,4 +1,5 @@
-import { MapPinned, MessageCircle } from "lucide-react";
+import { MapPinned } from "lucide-react";
+import { WhatsAppIcon } from "@/components/brand/whatsapp-icon";
 import { site, whatsappLink } from "@/lib/site";
 import { cn } from "@/lib/utils";
 
@@ -12,7 +13,7 @@ export function OutsideAccraNote({ className }: { className?: string }) {
         <p className="leading-relaxed">{site.outsideAccra}</p>
         {whatsapp && (
           <a href={whatsapp} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 font-semibold text-brand-800 hover:underline">
-            <MessageCircle className="size-4" /> Message us on WhatsApp
+            <WhatsAppIcon className="size-4" /> Message us on WhatsApp
           </a>
         )}
       </div>

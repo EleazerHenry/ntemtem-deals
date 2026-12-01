@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { ArrowRight, Clock, MessageCircle, ShoppingBag, Truck } from "lucide-react";
+import { ArrowRight, Clock, ShoppingBag, Truck } from "lucide-react";
+import { WhatsAppIcon } from "@/components/brand/whatsapp-icon";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -95,7 +96,7 @@ export default function StyleguidePage() {
               Checkout <ArrowRight data-icon="inline-end" />
             </Button>
             <Button size="xl" variant="outline">
-              <MessageCircle data-icon="inline-start" /> Chat to order
+              <WhatsAppIcon data-icon="inline-start" /> Chat to order
             </Button>
           </div>
           <div className="flex flex-wrap items-center gap-3">

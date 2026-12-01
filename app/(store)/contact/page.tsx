@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { Clock, Mail, MessageCircle, Phone } from "lucide-react";
+import { Clock, Mail, Phone } from "lucide-react";
+import { WhatsAppIcon } from "@/components/brand/whatsapp-icon";
 import { ContentPage, WhatsAppNudge } from "@/components/store/content-page";
 import { content } from "@/lib/content";
 import { formatPhone } from "@/lib/format";
@@ -17,7 +18,7 @@ export default function ContactPage() {
   // Only the details the client has given us are shown
   const channels = ([
     whatsapp && {
-      icon: MessageCircle,
+      icon: WhatsAppIcon,
       label: "WhatsApp",
       value: formatPhone(`+${site.whatsapp}`),
       href: whatsapp,

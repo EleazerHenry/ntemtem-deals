@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { MessageCircle } from "lucide-react";
+import { WhatsAppIcon } from "@/components/brand/whatsapp-icon";
 import { Logo } from "@/components/brand/logo";
 import { PaymentMarks } from "@/components/store/payment-marks";
 import { site, whatsappLink } from "@/lib/site";
@@ -24,7 +24,7 @@ export function StoreFooter({ categories }: { categories: StoreCategory[] }) {
               rel="noreferrer"
               className="inline-flex items-center gap-2 rounded-full bg-[#25D366] px-5 py-2.5 text-sm font-semibold text-ink transition-transform hover:-translate-y-0.5"
             >
-              <MessageCircle className="size-4" /> Chat on WhatsApp
+              <WhatsAppIcon className="size-4" /> Chat on WhatsApp
             </a>
           )}
           {site.socials.length > 0 && (

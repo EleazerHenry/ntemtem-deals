@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { ArrowRight, BadgeCheck, CreditCard, MapPin, MessageCircle, PackageSearch, Plane, Smartphone, Truck } from "lucide-react";
+import { ArrowRight, BadgeCheck, CreditCard, MapPin, PackageSearch, Plane, Smartphone, Truck } from "lucide-react";
+import { WhatsAppIcon } from "@/components/brand/whatsapp-icon";
 import { ProductGrid } from "@/components/store/product-card";
 import { RecentlyViewed } from "@/components/store/recently-viewed";
 import { ProductImage } from "@/components/store/product-image";
@@ -70,7 +71,7 @@ export default async function HomePage() {
             </div>
             <Button asChild size="xl" className="bg-[#25D366] text-ink hover:bg-[#1fbe5a]">
               <a href={whatsapp} target="_blank" rel="noreferrer">
-                <MessageCircle data-icon="inline-start" /> Chat to order
+                <WhatsAppIcon data-icon="inline-start" /> Chat to order
               </a>
             </Button>
           </div>

@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { MessageCircle, Truck, UserRound } from "lucide-react";
+import { Truck, UserRound } from "lucide-react";
+import { WhatsAppIcon } from "@/components/brand/whatsapp-icon";
 import { Logo } from "@/components/brand/logo";
 import { CartDrawer } from "@/components/store/cart/cart-drawer";
 import { SearchBox } from "@/components/store/search-box";
@@ -38,7 +39,7 @@ export function StoreHeader({ categories }: { categories: StoreCategory[] }) {
                 rel="noreferrer"
                 className="hidden h-11 items-center gap-2 rounded-full px-4 text-sm font-medium hover:bg-muted lg:flex"
               >
-                <MessageCircle className="size-[18px]" /> Chat to order
+                <WhatsAppIcon className="size-[18px]" /> Chat to order
               </a>
             )}
             <Link href="/account" aria-label="Your account" className="grid size-11 place-items-center rounded-full transition-colors hover:bg-muted">

@@ -3,7 +3,8 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ChevronDown, ChevronRight, Menu, MessageCircle } from "lucide-react";
+import { ChevronDown, ChevronRight, Menu } from "lucide-react";
+import { WhatsAppIcon } from "@/components/brand/whatsapp-icon";
 import { Logo } from "@/components/brand/logo";
 import {
   DropdownMenu,
@@ -154,7 +155,7 @@ export function MobileMenu({
               rel="noreferrer"
               className="mt-6 flex items-center justify-center gap-2 rounded-xl bg-[#25D366] px-4 py-3 font-semibold text-ink"
             >
-              <MessageCircle className="size-5" /> Chat with us on WhatsApp
+              <WhatsAppIcon className="size-5" /> Chat with us on WhatsApp
             </a>
           )}
         </nav>
