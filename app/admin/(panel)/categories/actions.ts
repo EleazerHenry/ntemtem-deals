@@ -10,6 +10,7 @@ import {
   signCategoryImageUpload,
   type SignedUpload,
 } from "@/lib/cloudinary";
+import { oneLevelProblem } from "@/lib/category-rules";
 import { requireAdmin } from "@/lib/dal";
 import { prisma } from "@/lib/prisma";
 import {
@@ -26,6 +27,8 @@ const CATEGORY_ID = /^[A-Za-z0-9-]{20,40}$/;
 function revalidateStore() {
   revalidatePath("/", "layout");
 }
+
+class NestingError extends Error {}
 
 async function availableSlug(base: string, excludeId: string) {
   for (let n = 2; n < 100; n++) {
@@ -98,16 +101,23 @@ export async function saveCategory(
   };
 
   try {
-    let category: { id: string; name: string };
-    if (isNew) {
-      const last = await prisma.category.aggregate({ _max: { displayOrder: true } });
-      category = await prisma.category.create({
-        data: { id, ...fields, displayOrder: (last._max.displayOrder ?? 0) + 1 }, // new ones go last
-        select: { id: true, name: true },
-      });
-    } else {
-      category = await prisma.category.update({ where: { id }, data: fields, select: { id: true, name: true } });
-    }
+    // The one-level rule is re-checked inside a serializable transaction, so two
+    // edits at once ("A under B" and "B under A") can't both pass and form a loop.
+    const category = await prisma.$transaction(
+      async (tx) => {
+        const nesting = await oneLevelProblem(tx, id, parentId);
+        if (nesting) throw new NestingError(nesting);
+        if (isNew) {
+          const last = await tx.category.aggregate({ _max: { displayOrder: true } });
+          return tx.category.create({
+            data: { id, ...fields, displayOrder: (last._max.displayOrder ?? 0) + 1 }, // new ones go last
+            select: { id: true, name: true },
+          });
+        }
+        return tx.category.update({ where: { id }, data: fields, select: { id: true, name: true } });
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 20_000, maxWait: 10_000 },
+    );
 
     // A replaced or removed image is deleted from Cloudinary once the save lands
     if (existing?.image && existing.image !== fields.image) {
@@ -118,6 +128,10 @@ export async function saveCategory(
     revalidateStore();
     return { ok: true, category };
   } catch (error) {
+    if (error instanceof NestingError) return { ok: false, fieldErrors: { parentId: error.message } };
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") {
+      return { ok: false, formError: "Your categories were changed at the same moment. Please save again." };
+    }
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
       return {
         ok: false,

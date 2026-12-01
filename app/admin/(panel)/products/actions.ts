@@ -10,6 +10,7 @@ import {
   signProductPhotoUpload,
   type SignedUpload,
 } from "@/lib/cloudinary";
+import { oneLevelProblem } from "@/lib/category-rules";
 import { requireAdmin } from "@/lib/dal";
 import { prisma } from "@/lib/prisma";
 import { slugify } from "@/lib/slug";
@@ -237,14 +238,23 @@ export async function createCategory(rawName: string, rawParentId: string | null
     const existing = await prisma.category.findUnique({ where: { slug }, select });
     if (existing) return { ok: true, category: existing, existed: true };
 
-    const last = await prisma.category.aggregate({ _max: { displayOrder: true } });
-    const category = await prisma.category.create({
-      data: { name, slug, parentId, displayOrder: (last._max.displayOrder ?? 0) + 1 },
-      select,
-    });
+    // Re-check the one-level rule in the same serializable transaction as the write
+    const category = await prisma.$transaction(
+      async (tx) => {
+        const nesting = await oneLevelProblem(tx, null, parentId);
+        if (nesting) throw new Error(`nesting: ${nesting}`);
+        const last = await tx.category.aggregate({ _max: { displayOrder: true } });
+        return tx.category.create({ data: { name, slug, parentId, displayOrder: (last._max.displayOrder ?? 0) + 1 }, select });
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 20_000, maxWait: 10_000 },
+    );
     revalidateStore();
     return { ok: true, category, existed: false };
   } catch (error) {
+    if (error instanceof Error && error.message.startsWith("nesting: ")) return { ok: false, error: error.message.slice(9) };
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") {
+      return { ok: false, error: "Your categories were changed at the same moment. Please try again." };
+    }
     console.error("createCategory failed", error);
     return { ok: false, error: "Couldn't create the category. Please try again." };
   }
