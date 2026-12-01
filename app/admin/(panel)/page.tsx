@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import bcrypt from "bcryptjs";
-import { ArrowRight, Check, Eye, EyeOff, Package, ShieldAlert, ShoppingBag, Star, Tags } from "lucide-react";
+import { ArrowRight, Check, CreditCard, Eye, EyeOff, Package, ShieldAlert, ShoppingBag, Star, Tags } from "lucide-react";
 import { PageHeader } from "@/components/admin/page-header";
 import { Button } from "@/components/ui/button";
 import { requireAdmin } from "@/lib/dal";
+import { paystackMode, paystackSecret } from "@/lib/paystack";
 import { prisma } from "@/lib/prisma";
 import { cn } from "@/lib/utils";
 import { SEED_PASSWORD } from "@/lib/validations/account";
@@ -31,6 +32,8 @@ export default async function AdminOverviewPage() {
     prisma.user.findUnique({ where: { id: admin.id }, select: { passwordHash: true } }),
     prisma.order.count({ where: { status: "CONFIRMED" } }),
   ]);
+  // Which Paystack key is in use: live (real money), test, or none
+  const payments = !paystackSecret() ? "off" : paystackMode();
   const usingStarterPassword = !!user?.passwordHash && (await bcrypt.compare(SEED_PASSWORD, user.passwordHash));
 
   const stats = [
@@ -83,6 +86,25 @@ export default async function AdminOverviewPage() {
           </span>
           <ArrowRight className="size-4 shrink-0" />
         </Link>
+      )}
+
+      {payments !== "live" && (
+        <div className="mb-6 flex items-center gap-3 rounded-2xl border border-ghana-gold bg-warning/20 px-4 py-3.5 text-sm">
+          <CreditCard className="size-5 shrink-0" />
+          <span className="flex-1">
+            {payments === "test" ? (
+              <>
+                <strong className="font-semibold">Payments are in test mode.</strong> Customers can&apos;t pay for real yet — your
+                developer needs to switch on your live Paystack key.
+              </>
+            ) : (
+              <>
+                <strong className="font-semibold">Online payment is off.</strong> Orders are saved, but customers can&apos;t pay
+                online until your Paystack key is added.
+              </>
+            )}
+          </span>
+        </div>
       )}
 
       {toSource > 0 && (
