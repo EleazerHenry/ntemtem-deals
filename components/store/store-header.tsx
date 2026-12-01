@@ -27,7 +27,7 @@ export function StoreHeader({ categories }: { categories: StoreCategory[] }) {
         <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4 sm:px-8 md:gap-8">
           <MobileMenu categories={categories} help={site.help} whatsapp={whatsapp} />
           <Link href="/" aria-label={`${site.name} home`} className="shrink-0">
-            <Logo />
+            <Logo priority />
           </Link>
           <SearchBox className="hidden max-w-xl flex-1 md:block" />
           <div className="ml-auto flex items-center gap-1">

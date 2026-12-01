@@ -1,22 +1,51 @@
-import { ShoppingCart } from "lucide-react";
+import Image from "next/image";
 import { cn } from "@/lib/utils";
 
-// Wordmark stand-in until the client's transparent PNG logo lands in public/.
-export function Logo({ tone = "dark", className }: { tone?: "dark" | "light"; className?: string }) {
+// The client's brand art (ntemtem-brand set). On light backgrounds: the horizontal
+// lockup — cart icon + "Ntemtem DEALS" wordmark, both cut from the client's logo.png.
+// The wordmark's black text disappears on dark backgrounds, so there we use the round
+// badge (it has its own white disc) next to the name in light text.
+const LOCKUP = { src: "/brand/logo-horizontal.png", width: 669, height: 160 };
+const BADGE = { src: "/brand/badge.png", width: 192, height: 192 };
+
+export function Logo({
+  tone = "dark",
+  className,
+  priority = false,
+}: {
+  /** "dark" = for light backgrounds (default); "light" = for dark backgrounds */
+  tone?: "dark" | "light";
+  className?: string;
+  /** Load it first — for the logo at the top of the page */
+  priority?: boolean;
+}) {
+  if (tone === "light") {
+    return (
+      <span className={cn("inline-flex items-center gap-3", className)}>
+        <Image
+          src={BADGE.src}
+          width={BADGE.width}
+          height={BADGE.height}
+          alt=""
+          unoptimized
+          priority={priority}
+          className="size-11 shrink-0 rounded-full"
+        />
+        <span className="font-heading text-lg leading-none font-bold tracking-tight text-paper">
+          Ntemtem <span className="text-brand-500">Deals</span>
+        </span>
+      </span>
+    );
+  }
   return (
-    <span className={cn("inline-flex items-center gap-2.5", className)}>
-      <span className="relative grid size-9 shrink-0 place-items-center overflow-hidden rounded-xl bg-brand-500 text-ink">
-        <ShoppingCart className="size-5" strokeWidth={2.25} />
-        <span className="ghana-stripe absolute inset-x-0 bottom-0 h-1" />
-      </span>
-      <span
-        className={cn(
-          "font-heading text-lg leading-none font-bold tracking-tight",
-          tone === "light" ? "text-paper" : "text-ink",
-        )}
-      >
-        Ntemtem <span className="text-brand-500">Deals</span>
-      </span>
-    </span>
+    <Image
+      src={LOCKUP.src}
+      width={LOCKUP.width}
+      height={LOCKUP.height}
+      alt="Ntemtem Deals"
+      unoptimized // already sized and compressed; served as-is
+      priority={priority}
+      className={cn("h-10 w-auto sm:h-11", className)}
+    />
   );
 }
