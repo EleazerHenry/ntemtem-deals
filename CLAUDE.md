@@ -193,3 +193,17 @@ Transfer (or recreate under the client's email) and confirm each one:
       before go-live, and change the admin email to the client's own.
 - [ ] **Paystack** — live keys from the client's own account (not test keys).
 - [ ] Rotate NEXTAUTH_SECRET and any keys the developer has seen.
+      NOTE: admin 2FA secrets are encrypted with a key derived from
+      TWO_FACTOR_KEY (or NEXTAUTH_SECRET if unset). Rotating that secret
+      makes existing authenticator setups unreadable: set TWO_FACTOR_KEY to
+      the OLD NEXTAUTH_SECRET value first, or have the admin sign in with a
+      backup code and set 2FA up again.
+
+## Admin two-step sign-in (2FA)
+
+- Settings → Two-step sign-in: QR + manual key, confirmed by a code before it
+  turns on; 10 one-time backup codes shown once (stored bcrypt-hashed).
+- Sign-in: password, then a 6-digit code or a backup code. 5 code tries per
+  15 min per account. A used code/backup code can't be reused.
+- Lockout (lost phone AND backup codes): verify it's really the owner, then
+  `npx tsx scripts/admin-2fa-off.ts <email>`.

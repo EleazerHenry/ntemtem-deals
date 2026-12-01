@@ -2,13 +2,16 @@ import type { NextAuthOptions } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
-import { RATE_LIMITED, SERVICE_UNAVAILABLE } from "@/lib/auth-errors";
+import { RATE_LIMITED, SERVICE_UNAVAILABLE, TWO_FACTOR_INVALID, TWO_FACTOR_REQUIRED } from "@/lib/auth-errors";
 import { prisma } from "@/lib/prisma";
-import { LIMITS, hitAll, ipFrom } from "@/lib/rate-limit";
+import { LIMITS, hit, hitAll, ipFrom } from "@/lib/rate-limit";
+import { verifySecondFactor } from "@/lib/two-factor";
 
 const credentialsSchema = z.object({
   email: z.email().trim().toLowerCase(),
   password: z.string().min(1).max(200),
+  /** Two-step sign-in: a 6-digit authenticator code or a backup code */
+  code: z.string().trim().max(20).optional(),
 });
 
 // Compared against when the email doesn't exist, so a wrong email takes as
@@ -24,6 +27,7 @@ export const authOptions: NextAuthOptions = {
       credentials: {
         email: { label: "Email", type: "email" },
         password: { label: "Password", type: "password" },
+        code: { label: "Code", type: "text" },
       },
       async authorize(credentials, req) {
         const parsed = credentialsSchema.safeParse(credentials);
@@ -52,6 +56,17 @@ export const authOptions: NextAuthOptions = {
         }
         const valid = await bcrypt.compare(parsed.data.password, user?.passwordHash ?? DUMMY_HASH);
         if (!user?.passwordHash || !valid) return null;
+
+        // Two-step sign-in: the right password isn't enough — no session without a valid code
+        if (user.twoFactorEnabled) {
+          const code = parsed.data.code;
+          if (!code) throw new Error(TWO_FACTOR_REQUIRED);
+          // 6-digit codes are guessable in bulk, so very few tries per account
+          const limit = await hit(`2fa:user:${user.id}`, LIMITS.twoFactorPerUser);
+          if (!limit.ok) throw new Error(RATE_LIMITED);
+          const second = await verifySecondFactor(user.id, code);
+          if (!second.ok) throw new Error(TWO_FACTOR_INVALID);
+        }
 
         return { id: user.id, name: user.name, email: user.email, role: user.role };
       },
