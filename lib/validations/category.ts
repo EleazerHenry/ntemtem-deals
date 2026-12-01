@@ -18,6 +18,8 @@ export const categoryFormSchema = z.object({
   description: z.string().trim().max(300, "Keep the description under 300 characters — a sentence or two is plenty."),
   image: z.union([z.url(), z.literal("")]),
   isActive: z.boolean(),
+  /** "" = a main category; otherwise the id of the main category it sits under */
+  parentId: z.string().max(40),
 });
 
 export type CategoryFormValues = z.input<typeof categoryFormSchema>;

@@ -52,7 +52,15 @@ model Category {
   isActive     Boolean  @default(true)
   createdAt    DateTime @default(now())
 
+  // One level of nesting: no parent = main category, a parent = sub-category.
+  // Deleting a main category turns its sub-categories into main ones.
+  parentId String?
+  parent   Category?  @relation("CategoryTree", fields: [parentId], references: [id], onDelete: SetNull)
+  children Category[] @relation("CategoryTree")
+
   products Product[]
+
+  @@index([parentId])
 }
 
 // ------------------------------------------------------------

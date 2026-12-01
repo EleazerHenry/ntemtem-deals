@@ -54,7 +54,7 @@ export default async function AdminProductsPage({
       where: { ...active.where, ...search },
       orderBy: { updatedAt: "desc" },
       take: 200,
-      include: { category: { select: { name: true } }, _count: { select: { variants: true } } },
+      include: { category: { select: { name: true, parent: { select: { name: true } } } }, _count: { select: { variants: true } } },
     }),
     Promise.all(filters.map((f) => prisma.product.count({ where: { ...f.where, ...search } }))),
   ]);
@@ -141,7 +141,7 @@ export default async function AdminProductsPage({
                         <span className="truncate">{p.name}</span>
                       </p>
                       <p className="truncate text-sm text-muted-foreground">
-                        {p.category.name}
+                        {p.category.parent ? `${p.category.parent.name} → ${p.category.name}` : p.category.name}
                         {p._count.variants > 0 && ` · ${p._count.variants} options`}
                       </p>
                     </div>

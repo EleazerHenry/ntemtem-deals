@@ -30,6 +30,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { formatGHS } from "@/lib/format";
 import { slugify } from "@/lib/slug";
 import { DEFAULT_SHIPPING_FEE } from "@/lib/shipping";
+import { categoryPath } from "@/lib/category-tree";
 import { cn } from "@/lib/utils";
 import {
   normalizeProductInput,
@@ -202,7 +203,8 @@ export function ProductForm({
   const price = parseMoney(values.price) ?? null;
   const compareAt = parseMoney(values.compareAtPrice) ?? null;
   const savings = price !== null && compareAt !== null && compareAt > price ? compareAt - price : 0;
-  const categoryName = categories.find((c) => c.id === values.categoryId)?.name;
+  const picked = categories.find((c) => c.id === values.categoryId);
+  const categoryName = picked ? categoryPath(picked, categories) : undefined;
   const inputError = (name: keyof ProductFormValues) => ({
     id: fieldId(name),
     "aria-invalid": errors[name] ? true : undefined,

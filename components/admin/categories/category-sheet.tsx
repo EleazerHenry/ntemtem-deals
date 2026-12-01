@@ -4,11 +4,11 @@ import { useState, useTransition } from "react";
 import { Loader2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { saveCategory } from "@/app/admin/(panel)/categories/actions";
-import type { DeleteTarget } from "@/components/admin/categories/category-delete-dialog";
 import { CategoryImagePicker } from "@/components/admin/categories/category-image-picker";
 import { Field } from "@/components/admin/form-section";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
@@ -24,23 +24,30 @@ import {
 const STORE_DOMAIN = "ntemtemdeals.com";
 
 export type CategoryEditTarget =
-  | { mode: "new"; id: string }
-  | { mode: "edit"; id: string; values: CategoryFormValues; productCount: number };
+  | { mode: "new"; id: string; parentId?: string }
+  | { mode: "edit"; id: string; values: CategoryFormValues; productCount: number; childCount: number };
 
-const EMPTY: CategoryFormValues = { name: "", slug: "", description: "", image: "", isActive: true };
+type MainOption = { id: string; name: string };
+const NONE = "none"; // Radix Select can't use "" as a value
+
+const EMPTY: CategoryFormValues = { name: "", slug: "", description: "", image: "", isActive: true, parentId: "" };
 
 export function CategorySheet({
   target,
   uploadsEnabled,
+  mains,
   onClose,
   onSaved,
   onDelete,
 }: {
   target: CategoryEditTarget | null;
   uploadsEnabled: boolean;
+  /** Main categories a new or edited one can sit under */
+  mains: MainOption[];
   onClose: () => void;
   onSaved: () => void;
-  onDelete: (target: DeleteTarget) => void;
+  /** Asks to delete this category (the manager shows the confirm dialog) */
+  onDelete: (id: string) => void;
 }) {
   return (
     <Sheet open={target !== null} onOpenChange={(open) => !open && onClose()}>
@@ -51,6 +58,7 @@ export function CategorySheet({
             key={target.id}
             target={target}
             uploadsEnabled={uploadsEnabled}
+            mains={mains}
             onClose={onClose}
             onSaved={onSaved}
             onDelete={onDelete}
@@ -64,18 +72,26 @@ export function CategorySheet({
 function CategoryForm({
   target,
   uploadsEnabled,
+  mains,
   onClose,
   onSaved,
   onDelete,
 }: {
   target: CategoryEditTarget;
   uploadsEnabled: boolean;
+  mains: MainOption[];
   onClose: () => void;
   onSaved: () => void;
-  onDelete: (target: DeleteTarget) => void;
+  /** Asks to delete this category (the manager shows the confirm dialog) */
+  onDelete: (id: string) => void;
 }) {
   const isNew = target.mode === "new";
-  const [values, setValues] = useState<CategoryFormValues>(isNew ? EMPTY : target.values);
+  const [values, setValues] = useState<CategoryFormValues>(
+    isNew ? { ...EMPTY, parentId: target.parentId ?? "" } : target.values,
+  );
+  const parentChoices = mains.filter((m) => m.id !== target.id);
+  // A category holding sub-categories has to stay a main category
+  const mustStayMain = target.mode === "edit" && target.childCount > 0;
   const [errors, setErrors] = useState<CategoryFieldErrors>({});
   const [formError, setFormError] = useState("");
   const [slugSuggestion, setSlugSuggestion] = useState("");
@@ -128,6 +144,8 @@ function CategoryForm({
         <SheetDescription>
           {isNew
             ? "Group similar products so customers can browse them together."
+            : target.childCount > 0
+              ? `Holds ${target.childCount} sub-${target.childCount === 1 ? "category" : "categories"} and ${target.productCount} ${target.productCount === 1 ? "product" : "products"} of its own.`
             : target.productCount === 0
               ? "No products in this category yet."
               : target.productCount === 1
@@ -148,6 +166,42 @@ function CategoryForm({
             aria-invalid={errors.name ? true : undefined}
             className="h-11 text-base sm:text-sm"
           />
+        </Field>
+
+        <Field
+          id="category-parent"
+          label="Main category"
+          optional
+          error={errors.parentId}
+          hint={
+            mustStayMain
+              ? "This category has its own sub-categories, so it stays a main category."
+              : values.parentId
+                ? `Customers find it inside “${mains.find((m) => m.id === values.parentId)?.name ?? ""}”.`
+                : "Leave as “None” for a main category. Pick one to make this a sub-category of it."
+          }
+        >
+          <Select
+            value={values.parentId || NONE}
+            onValueChange={(v) => update({ parentId: v === NONE ? "" : v })}
+            disabled={mustStayMain}
+          >
+            <SelectTrigger
+              id="category-parent"
+              aria-invalid={errors.parentId ? true : undefined}
+              className="h-11 w-full text-base sm:text-sm"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent position="popper">
+              <SelectItem value={NONE}>None — it&apos;s a main category</SelectItem>
+              {parentChoices.map((m) => (
+                <SelectItem key={m.id} value={m.id}>
+                  {m.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </Field>
 
         <div className="space-y-2 rounded-xl bg-muted/60 px-3.5 py-3">
@@ -260,7 +314,7 @@ function CategoryForm({
             <Button
               type="button"
               variant="destructive"
-              onClick={() => onDelete({ id: target.id, name: target.values.name, productCount: target.productCount })}
+              onClick={() => onDelete(target.id)}
             >
               <Trash2 data-icon="inline-start" /> Delete category
             </Button>

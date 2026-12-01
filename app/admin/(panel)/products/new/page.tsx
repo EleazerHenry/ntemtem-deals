@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/admin/page-header";
 import { ProductForm } from "@/components/admin/product-form/product-form";
 import { getCloudinaryConfig } from "@/lib/cloudinary";
 import { requireAdmin } from "@/lib/dal";
+import { treeOrder } from "@/lib/category-tree";
 import { prisma } from "@/lib/prisma";
 
 export const metadata: Metadata = { title: "Add product" };
@@ -15,7 +16,7 @@ export default async function NewProductPage() {
 
   const categories = await prisma.category.findMany({
     orderBy: [{ displayOrder: "asc" }, { name: "asc" }],
-    select: { id: true, name: true, isActive: true },
+    select: { id: true, name: true, isActive: true, parentId: true },
   });
 
   return (
@@ -31,7 +32,7 @@ export default async function NewProductPage() {
         productId={randomUUID()}
         isNew
         uploadsEnabled={getCloudinaryConfig() !== null}
-        categories={categories}
+        categories={treeOrder(categories, { keepOrphans: true })}
         initialValues={{
           name: "",
           slug: "",

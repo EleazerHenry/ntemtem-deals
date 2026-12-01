@@ -207,28 +207,40 @@ export async function signPhotoUpload(productId: string): Promise<SignPhotoUploa
 }
 
 export type CreateCategoryResult =
-  | { ok: true; category: { id: string; name: string }; existed: boolean }
+  | { ok: true; category: { id: string; name: string; parentId: string | null }; existed: boolean }
   | { ok: false; error: string };
 
-/** Inline "create new category" from the product form. */
-export async function createCategory(rawName: string): Promise<CreateCategoryResult> {
+/** Inline "create new category" from the product form, optionally inside a main category. */
+export async function createCategory(rawName: string, rawParentId: string | null = null): Promise<CreateCategoryResult> {
   await requireAdmin();
 
   const parsed = categoryNameSchema.safeParse(rawName);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
 
   const name = parsed.data;
-  const slug = slugify(name);
+  let slug = slugify(name);
   if (!slug) return { ok: false, error: "Use letters or numbers in the category name." };
 
   try {
-    const existing = await prisma.category.findUnique({ where: { slug }, select: { id: true, name: true } });
+    const select = { id: true, name: true, parentId: true } as const;
+    let parentId: string | null = null;
+    if (rawParentId) {
+      const parent = await prisma.category.findUnique({ where: { id: rawParentId }, select: { slug: true, parentId: true } });
+      if (!parent) return { ok: false, error: "That main category no longer exists. Reload the page and try again." };
+      if (parent.parentId) return { ok: false, error: "Choose a main category — sub-categories can't hold their own." };
+      parentId = rawParentId;
+      // "Accessories" can live under both Phones and Cars: the second gets phones-accessories
+      const clash = await prisma.category.findUnique({ where: { slug }, select: { ...select } });
+      if (clash && clash.parentId !== parentId) slug = slugify(`${parent.slug}-${name}`);
+    }
+
+    const existing = await prisma.category.findUnique({ where: { slug }, select });
     if (existing) return { ok: true, category: existing, existed: true };
 
     const last = await prisma.category.aggregate({ _max: { displayOrder: true } });
     const category = await prisma.category.create({
-      data: { name, slug, displayOrder: (last._max.displayOrder ?? 0) + 1 },
-      select: { id: true, name: true },
+      data: { name, slug, parentId, displayOrder: (last._max.displayOrder ?? 0) + 1 },
+      select,
     });
     revalidateStore();
     return { ok: true, category, existed: false };

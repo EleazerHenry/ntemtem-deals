@@ -16,7 +16,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
-export type DeleteTarget = { id: string; name: string; productCount: number };
+export type DeleteTarget = { id: string; name: string; productCount: number; subNames: string[] };
 
 export function CategoryDeleteDialog({
   target,
@@ -72,6 +72,12 @@ export function CategoryDeleteDialog({
               ? "This category has no products, so nothing else changes. This can't be undone."
               : `This category still has ${count} ${productWord}. Every product needs a category, so choose where to move ${count === 1 ? "it" : "them"} first.`}
           </AlertDialogDescription>
+          {target && target.subNames.length > 0 && (
+            <p className="rounded-lg bg-muted px-3 py-2.5 text-sm">
+              Its sub-{target.subNames.length === 1 ? "category" : "categories"} ({target.subNames.join(", ")}){" "}
+              {target.subNames.length === 1 ? "becomes a main category" : "become main categories"} — {target.subNames.length === 1 ? "it isn't" : "they aren't"} deleted.
+            </p>
+          )}
         </AlertDialogHeader>
 
         {count > 0 &&

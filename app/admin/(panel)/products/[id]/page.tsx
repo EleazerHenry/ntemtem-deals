@@ -7,6 +7,7 @@ import { ProductForm } from "@/components/admin/product-form/product-form";
 import { Badge } from "@/components/ui/badge";
 import { getCloudinaryConfig } from "@/lib/cloudinary";
 import { requireAdmin } from "@/lib/dal";
+import { treeOrder } from "@/lib/category-tree";
 import { prisma } from "@/lib/prisma";
 import { cn } from "@/lib/utils";
 
@@ -41,7 +42,7 @@ export default async function EditProductPage({ params }: Props) {
     getProduct(id),
     prisma.category.findMany({
       orderBy: [{ displayOrder: "asc" }, { name: "asc" }],
-      select: { id: true, name: true, isActive: true },
+      select: { id: true, name: true, isActive: true, parentId: true },
     }),
   ]);
   if (!product) notFound();
@@ -74,7 +75,7 @@ export default async function EditProductPage({ params }: Props) {
         productId={product.id}
         isNew={false}
         uploadsEnabled={getCloudinaryConfig() !== null}
-        categories={categories}
+        categories={treeOrder(categories, { keepOrphans: true })}
         initialValues={{
           name: product.name,
           slug: product.slug,

@@ -57,12 +57,29 @@ export async function saveCategory(
     return { ok: false, fieldErrors: { image: "This image couldn't be checked. Remove it and upload it again." } };
   }
 
-  const [existing, slugOwner] = await Promise.all([
-    prisma.category.findUnique({ where: { id }, select: { slug: true, image: true } }),
+  const parentId = data.parentId || null;
+  const [existing, slugOwner, parent] = await Promise.all([
+    prisma.category.findUnique({ where: { id }, select: { slug: true, image: true, _count: { select: { children: true } } } }),
     prisma.category.findFirst({ where: { slug: data.slug, NOT: { id } }, select: { name: true } }),
+    parentId ? prisma.category.findUnique({ where: { id: parentId }, select: { parentId: true } }) : null,
   ]);
   if (!isNew && !existing) return { ok: false, formError: "This category no longer exists — it may have been deleted." };
   if (isNew && existing) return { ok: false, formError: "This category was already saved." };
+  if (parentId) {
+    // Only one level: Electronics → Cameras, never deeper
+    if (parentId === id || !parent) {
+      return { ok: false, fieldErrors: { parentId: "That category no longer exists. Choose another, or none." } };
+    }
+    if (parent.parentId) {
+      return { ok: false, fieldErrors: { parentId: "Choose a main category — a sub-category can't hold its own sub-categories." } };
+    }
+    if (existing && existing._count.children > 0) {
+      return {
+        ok: false,
+        fieldErrors: { parentId: "This category has its own sub-categories, so it has to stay a main category." },
+      };
+    }
+  }
   if (slugOwner) {
     return {
       ok: false,
@@ -77,6 +94,7 @@ export async function saveCategory(
     description: data.description || null,
     image: data.image || null,
     isActive: data.isActive,
+    parentId,
   };
 
   try {
@@ -139,7 +157,7 @@ export type DeleteCategoryResult = { ok: true; moved: number } | { ok: false; er
 /**
  * Delete a category. If it still has products, `moveTo` is required and the
  * products are moved there in the same transaction — a product is never left
- * without a category.
+ * without a category. Its sub-categories (if any) become main categories.
  */
 export async function deleteCategory(id: string, moveTo?: string): Promise<DeleteCategoryResult> {
   await requireAdmin();
