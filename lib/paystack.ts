@@ -6,7 +6,9 @@ import { prisma } from "@/lib/prisma";
 // Paystack: card + every Mobile Money network in one integration.
 // Amounts go to Paystack in pesewas (GH₵1 = 100).
 
-const API = process.env.PAYSTACK_API_URL ?? "https://api.paystack.co"; // overridable for local testing only
+// Overridable for local testing only — ignored on Vercel, so a stray env var can never
+// send the secret key or payment checks anywhere but Paystack.
+const API = (!process.env.VERCEL && process.env.PAYSTACK_API_URL) || "https://api.paystack.co";
 
 /**
  * null when keys are missing, placeholders or half-pasted — checkout then shows
@@ -170,4 +172,22 @@ export async function settleTransaction(tx: PaystackTransaction): Promise<Settle
     return true;
   }, { timeout: 20_000, maxWait: 10_000 }); // same headroom as checkout: a slow moment mustn't drop a real payment
   return { outcome: won ? "paid" : "already-paid", ...ref };
+}
+
+/**
+ * Ask Paystack about an order whose payment we still have as PENDING, and record
+ * the answer. Covers what no webhook or callback reports: a declined card where
+ * the customer then closed the window (marked FAILED), and a payment whose webhook
+ * and callback were both missed (marked paid). Never throws; safe to repeat.
+ */
+export async function refreshPendingPayment(orderId: string) {
+  if (!paystackSecret()) return;
+  try {
+    const payment = await prisma.payment.findUnique({ where: { orderId }, select: { reference: true, status: true } });
+    if (payment?.status !== "PENDING") return;
+    await settleTransaction(await verifyTransaction(payment.reference));
+  } catch (error) {
+    // Paystack answers "not found" for a reference whose checkout was never opened: nothing to record
+    if (!/not found/i.test(String(error))) console.error("refreshPendingPayment failed", error);
+  }
 }

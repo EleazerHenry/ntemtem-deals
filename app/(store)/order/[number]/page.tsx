@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { after } from "next/server";
 import { getServerSession } from "next-auth";
 import { CheckCircle2 } from "lucide-react";
 import { CopyButton } from "@/components/store/checkout/copy-button";
@@ -13,7 +14,7 @@ import { authOptions } from "@/lib/auth";
 import { isValidOrderKey, orderKey } from "@/lib/checkout";
 import { formatPrice } from "@/lib/format";
 import { getOrderView } from "@/lib/orders";
-import { paystackSecret } from "@/lib/paystack";
+import { paystackSecret, refreshPendingPayment } from "@/lib/paystack";
 import { prisma } from "@/lib/prisma";
 import { whatsappLink } from "@/lib/site";
 
@@ -29,6 +30,10 @@ export default async function OrderPage({ params, searchParams }: Props) {
   // Without the private key (or being the signed-in owner) the order "doesn't exist"
   const isOwner = !!order?.userId && order.userId === session?.user?.id;
   if (!order || (!isOwner && !isValidOrderKey(order.id, key))) notFound();
+
+  // Unpaid: check with Paystack in the background, so a declined or missed payment
+  // gets recorded correctly (the next view shows it). Doesn't slow this page down.
+  if (order.paymentStatus !== "PAID") after(() => refreshPendingPayment(order.id));
 
   const accountExists = order.guestEmail
     ? !!(await prisma.user.findUnique({ where: { email: order.guestEmail }, select: { id: true } }))
