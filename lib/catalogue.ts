@@ -80,18 +80,23 @@ export type CatalogueResult = {
   unfilteredTotal: number;
 };
 
-export async function queryCatalogue(params: CatalogueParams, categoryId?: string): Promise<CatalogueResult> {
-  const base: Prisma.ProductWhereInput = { isActive: true, ...(categoryId ? { categoryId } : {}) };
+/** categoryIds: a category page (the category plus its sub-categories). */
+export async function queryCatalogue(params: CatalogueParams, categoryIds?: string[]): Promise<CatalogueResult> {
+  const base: Prisma.ProductWhereInput = { isActive: true, ...(categoryIds ? { categoryId: { in: categoryIds } } : {}) };
   const where: Prisma.ProductWhereInput = { ...base };
 
-  if (!categoryId && params.category) where.category = { slug: params.category, isActive: true };
-  // Every word must appear in the product name or its category name
+  // ?category= on /shop: that category, plus its sub-categories when it's a main one
+  if (!categoryIds && params.category) {
+    where.category = { isActive: true, OR: [{ slug: params.category }, { parent: { slug: params.category, isActive: true } }] };
+  }
+  // Every word must appear in the product name, its category or that category's main category
   const terms = params.q.split(/\s+/).filter((t) => t.length > 0).slice(0, 6);
   if (terms.length) {
     where.AND = terms.map((term) => ({
       OR: [
         { name: { contains: term, mode: "insensitive" } },
         { category: { name: { contains: term, mode: "insensitive" } } },
+        { category: { parent: { name: { contains: term, mode: "insensitive" } } } },
       ],
     }));
   }

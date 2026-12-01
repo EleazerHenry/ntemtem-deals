@@ -53,6 +53,14 @@ export default async function ProductPage({ params }: Props) {
           Home
         </Link>
         <span className="mx-2">/</span>
+        {product.category.parent && (
+          <>
+            <Link href={`/categories/${product.category.parent.slug}`} className="hover:text-foreground">
+              {product.category.parent.name}
+            </Link>
+            <span className="mx-2">/</span>
+          </>
+        )}
         <Link href={`/categories/${product.category.slug}`} className="hover:text-foreground">
           {product.category.name}
         </Link>
@@ -148,10 +156,13 @@ function ProductJsonLd({ product, url }: { product: NonNullable<Awaited<ReturnTy
       "@context": "https://schema.org",
       "@type": "BreadcrumbList",
       itemListElement: [
-        { "@type": "ListItem", position: 1, name: "Home", item: url.replace(/\/products\/.*$/, "/") },
-        { "@type": "ListItem", position: 2, name: product.category.name, item: url.replace(/\/products\/.*$/, `/categories/${product.category.slug}`) },
-        { "@type": "ListItem", position: 3, name: product.name, item: url },
-      ],
+        { name: "Home", item: url.replace(/\/products\/.*$/, "/") },
+        ...(product.category.parent
+          ? [{ name: product.category.parent.name, item: url.replace(/\/products\/.*$/, `/categories/${product.category.parent.slug}`) }]
+          : []),
+        { name: product.category.name, item: url.replace(/\/products\/.*$/, `/categories/${product.category.slug}`) },
+        { name: product.name, item: url },
+      ].map((crumb, i) => ({ "@type": "ListItem", position: i + 1, ...crumb })),
     },
   ];
   // Escape "<" so product text can never close the script tag

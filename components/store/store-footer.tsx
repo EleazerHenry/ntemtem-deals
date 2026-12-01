@@ -3,7 +3,7 @@ import { MessageCircle } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { PaymentMarks } from "@/components/store/payment-marks";
 import { site, whatsappLink } from "@/lib/site";
-import type { StoreCategory } from "@/lib/storefront";
+import { mainCategories, type StoreCategory } from "@/lib/storefront";
 
 export function StoreFooter({ categories }: { categories: StoreCategory[] }) {
   const whatsapp = whatsappLink("Hi Ntemtem Deals!");
@@ -44,7 +44,7 @@ export function StoreFooter({ categories }: { categories: StoreCategory[] }) {
           title="Shop"
           links={[
             { label: "All products", href: "/shop" },
-            ...categories.slice(0, 6).map((c) => ({ label: c.name, href: `/categories/${c.slug}` })),
+            ...mainCategories(categories).slice(0, 6).map((c) => ({ label: c.name, href: `/categories/${c.slug}` })),
           ]}
         />
         <FooterColumn title="Help" links={site.help} />

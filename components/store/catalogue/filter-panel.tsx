@@ -30,6 +30,7 @@ export function FilterPanel({
               active={params.category === c.slug}
               label={c.name}
               count={c.productCount}
+              sub={!!c.parentId}
             />
           ))}
         </FilterGroup>
@@ -78,7 +79,20 @@ function FilterGroup({ title, children }: { title: string; children: React.React
   );
 }
 
-function FilterLink({ href, active, label, count }: { href: string; active: boolean; label: string; count?: number }) {
+function FilterLink({
+  href,
+  active,
+  label,
+  count,
+  sub,
+}: {
+  href: string;
+  active: boolean;
+  label: string;
+  count?: number;
+  /** A sub-category, indented under its main category */
+  sub?: boolean;
+}) {
   return (
     <Link
       href={href}
@@ -86,6 +100,7 @@ function FilterLink({ href, active, label, count }: { href: string; active: bool
       aria-current={active ? "true" : undefined}
       className={cn(
         "flex h-10 items-center gap-2.5 rounded-lg px-2 text-sm transition-colors",
+        sub && "ml-5 h-9",
         active ? "font-semibold text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground",
       )}
     >

@@ -3,39 +3,84 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ChevronRight, Menu, MessageCircle } from "lucide-react";
+import { ChevronDown, ChevronRight, Menu, MessageCircle } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 
-type NavCategory = { name: string; slug: string; productCount: number };
+/** In tree order: each main category followed by its sub-categories */
+type NavCategory = { id: string; name: string; slug: string; productCount: number; parentId: string | null };
+
+function groups(categories: NavCategory[]) {
+  return categories
+    .filter((c) => !c.parentId)
+    .map((main) => ({ main, subs: categories.filter((c) => c.parentId === main.id) }));
+}
+
+const navItemClass = (active: boolean) =>
+  cn(
+    "relative flex h-11 items-center gap-1 px-3 text-sm font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+    active ? "text-foreground" : "text-muted-foreground hover:text-foreground data-[state=open]:text-foreground",
+  );
+const ActiveBar = () => <span className="absolute inset-x-3 bottom-0 h-0.5 rounded-full bg-brand-500" />;
 type LinkItem = { label: string; href: string };
 
-/** Desktop category row under the header. */
+/** Desktop category row under the header. A main category with sub-categories opens a small menu. */
 export function CategoryNav({ categories }: { categories: NavCategory[] }) {
   const pathname = usePathname();
-  const items = [
-    { label: "All products", href: "/shop" },
-    ...categories.map((c) => ({ label: c.name, href: `/categories/${c.slug}` })),
-  ];
+  const onShop = pathname === "/shop";
   return (
     <nav aria-label="Categories" className="hidden border-t md:block">
       <ul className="mx-auto flex max-w-7xl gap-1 overflow-x-auto px-4 sm:px-8 [&::-webkit-scrollbar]:hidden">
-        {items.map((item) => {
-          const active = pathname === item.href;
+        <li className="shrink-0">
+          <Link href="/shop" aria-current={onShop ? "page" : undefined} className={navItemClass(onShop)}>
+            All products
+            {onShop && <ActiveBar />}
+          </Link>
+        </li>
+        {groups(categories).map(({ main, subs }) => {
+          const href = `/categories/${main.slug}`;
+          const active = pathname === href || subs.some((s) => pathname === `/categories/${s.slug}`);
+          if (subs.length === 0) {
+            return (
+              <li key={main.slug} className="shrink-0">
+                <Link href={href} aria-current={pathname === href ? "page" : undefined} className={navItemClass(active)}>
+                  {main.name}
+                  {active && <ActiveBar />}
+                </Link>
+              </li>
+            );
+          }
           return (
-            <li key={item.href} className="shrink-0">
-              <Link
-                href={item.href}
-                aria-current={active ? "page" : undefined}
-                className={cn(
-                  "relative flex h-11 items-center px-3 text-sm font-medium transition-colors",
-                  active ? "text-foreground" : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                {item.label}
-                {active && <span className="absolute inset-x-3 bottom-0 h-0.5 rounded-full bg-brand-500" />}
-              </Link>
+            <li key={main.slug} className="shrink-0">
+              <DropdownMenu modal={false}>
+                <DropdownMenuTrigger className={navItemClass(active)}>
+                  {main.name}
+                  <ChevronDown className="size-3.5 opacity-60" aria-hidden />
+                  {active && <ActiveBar />}
+                </DropdownMenuTrigger>
+                <DropdownMenuContent className="w-auto min-w-56 p-1.5">
+                  <DropdownMenuItem asChild className="h-10 px-3 font-semibold">
+                    <Link href={href}>All {main.name}</Link>
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  {subs.map((sub) => (
+                    <DropdownMenuItem key={sub.slug} asChild className="h-10 justify-between gap-6 px-3">
+                      <Link href={`/categories/${sub.slug}`}>
+                        {sub.name}
+                        <span className="numeric text-xs text-muted-foreground">{sub.productCount}</span>
+                      </Link>
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
             </li>
           );
         })}
@@ -74,14 +119,29 @@ export function MobileMenu({
         <nav className="px-3 pb-6">
           <p className="eyebrow px-2 pt-4 pb-2 text-[0.65rem] text-muted-foreground">Shop</p>
           <MenuLink href="/shop" onClick={close} label="All products" />
-          {categories.map((c) => (
-            <MenuLink
-              key={c.slug}
-              href={`/categories/${c.slug}`}
-              onClick={close}
-              label={c.name}
-              meta={c.productCount > 0 ? String(c.productCount) : undefined}
-            />
+          {groups(categories).map(({ main, subs }) => (
+            <div key={main.slug}>
+              <MenuLink
+                href={`/categories/${main.slug}`}
+                onClick={close}
+                label={main.name}
+                meta={main.productCount > 0 ? String(main.productCount) : undefined}
+              />
+              {subs.length > 0 && (
+                <div className="mb-1 ml-4 border-l pl-2">
+                  {subs.map((sub) => (
+                    <MenuLink
+                      key={sub.slug}
+                      href={`/categories/${sub.slug}`}
+                      onClick={close}
+                      label={sub.name}
+                      meta={String(sub.productCount)}
+                      small
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
           ))}
           <p className="eyebrow px-2 pt-6 pb-2 text-[0.65rem] text-muted-foreground">Help</p>
           {help.map((h) => (
@@ -103,12 +163,28 @@ export function MobileMenu({
   );
 }
 
-function MenuLink({ href, label, meta, onClick }: { href: string; label: string; meta?: string; onClick: () => void }) {
+function MenuLink({
+  href,
+  label,
+  meta,
+  small,
+  onClick,
+}: {
+  href: string;
+  label: string;
+  meta?: string;
+  /** A sub-category, listed under its main category */
+  small?: boolean;
+  onClick: () => void;
+}) {
   return (
     <Link
       href={href}
       onClick={onClick}
-      className="flex h-12 items-center justify-between rounded-xl px-2 text-[0.95rem] font-medium hover:bg-muted"
+      className={cn(
+        "flex items-center justify-between rounded-xl px-2 hover:bg-muted",
+        small ? "h-11 text-sm text-muted-foreground hover:text-foreground" : "h-12 text-[0.95rem] font-medium",
+      )}
     >
       {label}
       <span className="flex items-center gap-1.5 text-muted-foreground">

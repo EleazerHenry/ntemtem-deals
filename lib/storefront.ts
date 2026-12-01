@@ -1,6 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import type { Prisma } from "@prisma/client";
+import { treeOrder } from "@/lib/category-tree";
 import { prisma } from "@/lib/prisma";
 import { shippingFor } from "@/lib/shipping";
 
@@ -68,8 +69,13 @@ export function toCard(p: CardRow): ProductCardData {
 
 const live = { isActive: true } satisfies Prisma.ProductWhereInput;
 
+/**
+ * Visible categories in tree order: each main category followed by its
+ * sub-categories. A sub-category under a hidden main category is hidden too.
+ * A main category's productCount includes its sub-categories' products.
+ */
 export const getStoreCategories = cache(async () => {
-  const categories = await prisma.category.findMany({
+  const rows = await prisma.category.findMany({
     where: { isActive: true },
     orderBy: [{ displayOrder: "asc" }, { name: "asc" }],
     select: {
@@ -77,19 +83,32 @@ export const getStoreCategories = cache(async () => {
       name: true,
       slug: true,
       image: true,
+      parentId: true,
       _count: { select: { products: { where: live } } },
       // Fallback tile image when the owner hasn't set one
       products: { where: { ...live, images: { isEmpty: false } }, orderBy: { isFeatured: "desc" }, take: 1, select: { images: true } },
     },
   });
-  return categories.map((c) => ({
-    id: c.id,
-    name: c.name,
-    slug: c.slug,
-    image: c.image ?? c.products[0]?.images[0] ?? null,
-    productCount: c._count.products,
-  }));
+  const visible = treeOrder(rows);
+  const subsOf = (id: string) => visible.filter((c) => c.parentId === id);
+  return visible.map((c) => {
+    const family = [c, ...subsOf(c.id)];
+    return {
+      id: c.id,
+      name: c.name,
+      slug: c.slug,
+      /** null = main category */
+      parentId: c.parentId,
+      image: c.image ?? family.map((f) => f.products[0]?.images[0]).find(Boolean) ?? null,
+      productCount: family.reduce((n, f) => n + f._count.products, 0),
+    };
+  });
 });
+
+/** Main categories only (header, footer, homepage tiles). */
+export function mainCategories<T extends { parentId: string | null }>(categories: T[]) {
+  return categories.filter((c) => !c.parentId);
+}
 
 export type StoreCategory = Awaited<ReturnType<typeof getStoreCategories>>[number];
 
@@ -145,7 +164,7 @@ export type ProductPageData = {
   deliveryEstimate: string;
   /** What one item costs to ship to Accra (default applied when not set); 0 = free */
   shippingFee: number;
-  category: { name: string; slug: string };
+  category: { name: string; slug: string; parent: { name: string; slug: string } | null };
   price: number;
   compareAtPrice: number | null;
   /** Options in the owner's order; unavailable ones are shown greyed out */
@@ -178,7 +197,7 @@ export const getProductPage = cache(async (slug: string): Promise<ProductPageDat
       price: true,
       compareAtPrice: true,
       hasVariants: true,
-      category: { select: { name: true, slug: true } },
+      category: { select: { name: true, slug: true, parent: { select: { name: true, slug: true } } } },
       variants: {
         orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
         select: { id: true, name: true, priceAdjustment: true, isActive: true, imageUrl: true },

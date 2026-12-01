@@ -11,6 +11,7 @@ import {
   getFeaturedProducts,
   getNewArrivals,
   getStoreCategories,
+  mainCategories,
   type ProductCardData,
   type StoreCategory,
 } from "@/lib/storefront";
@@ -36,7 +37,9 @@ export default async function HomePage() {
       <Hero products={heroProducts} />
       <TrustStrip />
 
-      {categories.some((c) => c.productCount > 0) && <CategoryTiles categories={categories.filter((c) => c.productCount > 0)} />}
+      {mainCategories(categories).some((c) => c.productCount > 0) && (
+        <CategoryTiles categories={mainCategories(categories).filter((c) => c.productCount > 0)} />
+      )}
 
       {spotlight.length > 0 ? (
         <Section
