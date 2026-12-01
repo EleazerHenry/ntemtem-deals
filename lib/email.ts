@@ -5,11 +5,17 @@ import "server-only";
 
 export const emailConfigured = () => !!process.env.RESEND_API_KEY?.startsWith("re_");
 
+/**
+ * Test-only: print email links to the server log instead of sending. Never on the
+ * live site, where it would put reset/verify links (and addresses) in the logs.
+ */
+export const emailLogLinks = () => process.env.EMAIL_LOG_LINKS === "1" && process.env.VERCEL_ENV !== "production";
+
 const FROM = () => process.env.EMAIL_FROM || "Ntemtem Deals <onboarding@resend.dev>";
 
 export async function sendEmail(message: { to: string; subject: string; html: string; text: string }) {
   // Test-only escape hatch: print links to the server log instead of sending
-  if (process.env.EMAIL_LOG_LINKS === "1") {
+  if (emailLogLinks()) {
     console.log(`[email] to=${message.to} subject="${message.subject}" ${message.text.match(/https?:\/\/\S+/)?.[0] ?? ""}`);
     return { sent: true as const };
   }

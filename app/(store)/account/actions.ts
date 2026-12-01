@@ -5,14 +5,14 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { attachGuestOrders, getCustomer, sendPasswordResetEmail, sendVerificationEmail } from "@/lib/account";
-import { emailConfigured } from "@/lib/email";
+import { emailConfigured, emailLogLinks } from "@/lib/email";
 import { prisma } from "@/lib/prisma";
 import { LIMITS, clientIp, hit, waitLabel } from "@/lib/rate-limit";
 import { passwordFingerprint, readToken } from "@/lib/tokens";
 import { normalizeGhanaPhone } from "@/lib/validations/checkout";
 import { emailSchema, fieldErrors, newPasswordSchema, registerSchema, type FieldErrors } from "@/lib/validations/customer";
 
-const emailOn = () => emailConfigured() || process.env.EMAIL_LOG_LINKS === "1";
+const emailOn = () => emailConfigured() || emailLogLinks();
 
 export type RegisterResult =
   | { ok: true; email: string; verificationSent: boolean }

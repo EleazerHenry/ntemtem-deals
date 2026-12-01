@@ -6,7 +6,7 @@ import { FormAlert } from "@/components/store/account/fields";
 import { ProductImage } from "@/components/store/product-image";
 import { Button } from "@/components/ui/button";
 import { attachGuestOrders, requireCustomer } from "@/lib/account";
-import { emailConfigured } from "@/lib/email";
+import { emailConfigured, emailLogLinks } from "@/lib/email";
 import { formatPrice } from "@/lib/format";
 import { ORDER_FLOW, STEP_COPY, stepIndex } from "@/lib/order-status";
 import { getCustomerOrders } from "@/lib/orders";
@@ -32,7 +32,7 @@ export default async function AccountOrdersPage({ searchParams }: { searchParams
     <div className="space-y-6">
       {welcome && WELCOME[welcome] && <FormAlert tone="success">{WELCOME[welcome]}</FormAlert>}
       {!customer.emailVerified && (
-        <VerifyEmailBanner email={customer.email} canSend={emailConfigured() || process.env.EMAIL_LOG_LINKS === "1"} />
+        <VerifyEmailBanner email={customer.email} canSend={emailConfigured() || emailLogLinks()} />
       )}
 
       {orders.length === 0 ? (
