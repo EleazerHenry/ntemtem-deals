@@ -42,3 +42,7 @@ next-env.d.ts
 
 # allow the template
 !.env.example
+
+# client brand source files (the used assets live in public/ and app/)
+ntemtem-brand.zip
+ntemtem-brand/
