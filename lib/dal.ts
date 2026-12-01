@@ -2,6 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
+import { adminSessionFresh } from "@/lib/admin-session";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
@@ -14,6 +15,8 @@ import { prisma } from "@/lib/prisma";
 export const getAdmin = cache(async () => {
   const session = await getServerSession(authOptions);
   if (!session?.user?.id) return null;
+  // Admin sign-ins expire 7 days after signing in, however active
+  if (!adminSessionFresh(session.user.signedInAt)) return null;
 
   const user = await prisma.user.findUnique({
     where: { id: session.user.id },

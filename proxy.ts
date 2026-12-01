@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getToken } from "next-auth/jwt";
+import { adminSessionFresh } from "@/lib/admin-session";
 
 // Optimistic gates only: they read the session cookie, no database. The real
 // checks are requireAdmin() (lib/dal.ts) and requireCustomer() (lib/account.ts).
@@ -24,14 +25,15 @@ export async function proxy(request: NextRequest) {
   }
 
   // Admin
-  const isAdmin = token?.role === "ADMIN";
+  // Same 7-day cap as requireAdmin(), so an expired admin lands on the login page (no redirect loop)
+  const isAdmin = token?.role === "ADMIN" && adminSessionFresh(token.signedInAt);
   if (pathname === "/admin/login") {
     return isAdmin ? NextResponse.redirect(new URL("/admin", request.url)) : NextResponse.next();
   }
   if (!isAdmin) {
     const login = new URL("/admin/login", request.url);
     login.searchParams.set("callbackUrl", pathname + search);
-    if (token) login.searchParams.set("error", "not-admin");
+    if (token && token.role !== "ADMIN") login.searchParams.set("error", "not-admin");
     return NextResponse.redirect(login);
   }
   return NextResponse.next();
