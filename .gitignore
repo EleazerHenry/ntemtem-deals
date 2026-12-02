@@ -46,3 +46,8 @@ next-env.d.ts
 # client brand source files (the used assets live in public/ and app/)
 ntemtem-brand.zip
 ntemtem-brand/
+
+# database backups (contain customer data) — scripts/db-backup.ts
+/backups/
+*.dump
+*.sql.gz
