@@ -14,6 +14,7 @@ export const LIMITS = {
   resetPerIp: { limit: 6, windowSeconds: 60 * 60 },
   resetPerEmail: { limit: 3, windowSeconds: 60 * 60 },
   registerPerIp: { limit: 6, windowSeconds: 60 * 60 },
+  registerPerEmail: { limit: 3, windowSeconds: 60 * 60 },
   verifyEmailPerUser: { limit: 4, windowSeconds: 60 * 60 },
   passwordChangePerUser: { limit: 6, windowSeconds: 15 * 60 },
   trackPerIp: { limit: 15, windowSeconds: 10 * 60 },

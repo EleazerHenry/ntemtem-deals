@@ -4,9 +4,9 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
-import { resetPasswordMessage, sendEmail, verifyEmailMessage } from "@/lib/email";
+import { existingAccountMessage, resetPasswordMessage, sendEmail, signupMessage, verifyEmailMessage } from "@/lib/email";
 import { prisma } from "@/lib/prisma";
-import { createToken, passwordFingerprint } from "@/lib/tokens";
+import { createSignupToken, createToken, passwordFingerprint, type PendingSignup } from "@/lib/tokens";
 
 /** The signed-in shopper (any role), re-read from the database. */
 export const getCustomer = cache(async () => {
@@ -45,6 +45,18 @@ export async function sendPasswordResetEmail(user: { id: string; name: string; e
   const token = createToken("reset-password", user, 60, passwordFingerprint(user.passwordHash));
   const url = `${await origin()}/account/reset?token=${token}`;
   return sendEmail({ to: user.email, ...resetPasswordMessage(user.name, url) });
+}
+
+/** New email at registration: the link carries the (encrypted) details; tapping it creates the account. */
+export async function sendSignupEmail(signup: PendingSignup) {
+  const url = `${await origin()}/account/verify?token=${createSignupToken(signup, 3 * 24 * 60)}`;
+  return sendEmail({ to: signup.email, ...signupMessage(signup.name, url) });
+}
+
+/** Email already registered: tell its owner (not the person at the form). */
+export async function sendExistingAccountEmail(user: { name: string; email: string }) {
+  const base = await origin();
+  return sendEmail({ to: user.email, ...existingAccountMessage(user.name, `${base}/account/login`, `${base}/account/forgot`) });
 }
 
 /**

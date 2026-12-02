@@ -1,5 +1,5 @@
 import "server-only";
-import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, createHmac, hkdfSync, randomBytes, timingSafeEqual } from "node:crypto";
 
 // Signed, expiring tokens for email links — no table needed.
 // Format: base64url(payload).signature
@@ -43,4 +43,41 @@ export function readToken(token: string | undefined, purpose: Purpose): TokenChe
   if (payload.p !== purpose) return { ok: false, reason: "invalid" };
   if (Date.now() > payload.x) return { ok: false, reason: "expired" };
   return { ok: true, userId: payload.u, email: payload.e, fingerprint: payload.h };
+}
+
+// ---- Sign-up links ----
+// Registering creates NO account. The details travel inside the emailed link,
+// encrypted (AES-256-GCM), and the account is only created when the owner of
+// the inbox clicks it. So the register form can answer the same way whether or
+// not the email already has an account. Format: "s1." + base64url(iv|tag|data)
+
+export type PendingSignup = { name: string; email: string; phone: string | null; passwordHash: string };
+type SignupPayload = { n: string; e: string; ph: string | null; h: string; x: number };
+
+const signupKey = () => Buffer.from(hkdfSync("sha256", secret(), "ntemtem-deals", "signup-link v1", 32));
+
+export function createSignupToken(signup: PendingSignup, ttlMinutes: number) {
+  const payload: SignupPayload = { n: signup.name, e: signup.email, ph: signup.phone, h: signup.passwordHash, x: Date.now() + ttlMinutes * 60_000 };
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", signupKey(), iv);
+  const data = Buffer.concat([cipher.update(JSON.stringify(payload), "utf8"), cipher.final()]);
+  return `s1.${Buffer.concat([iv, cipher.getAuthTag(), data]).toString("base64url")}`;
+}
+
+export const isSignupToken = (token: string | undefined) => !!token?.startsWith("s1.");
+
+export function readSignupToken(token: string | undefined): { ok: true; signup: PendingSignup } | { ok: false; reason: "invalid" | "expired" } {
+  if (!token?.startsWith("s1.") || token.length > 2000) return { ok: false, reason: "invalid" };
+  let payload: SignupPayload;
+  try {
+    const raw = Buffer.from(token.slice(3), "base64url");
+    const decipher = createDecipheriv("aes-256-gcm", signupKey(), raw.subarray(0, 12));
+    decipher.setAuthTag(raw.subarray(12, 28));
+    payload = JSON.parse(Buffer.concat([decipher.update(raw.subarray(28)), decipher.final()]).toString("utf8"));
+  } catch {
+    return { ok: false, reason: "invalid" }; // tampered, truncated, or made with another key
+  }
+  if (typeof payload?.e !== "string" || typeof payload.h !== "string" || typeof payload.x !== "number") return { ok: false, reason: "invalid" };
+  if (Date.now() > payload.x) return { ok: false, reason: "expired" };
+  return { ok: true, signup: { name: payload.n, email: payload.e, phone: payload.ph, passwordHash: payload.h } };
 }

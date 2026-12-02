@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { signIn } from "next-auth/react";
-import { Loader2 } from "lucide-react";
+import { Loader2, MailCheck } from "lucide-react";
 import { registerCustomer, requestPasswordReset, resetPassword } from "@/app/(store)/account/actions";
 import { FormAlert, PasswordField, TextField, safeNext } from "@/components/store/account/fields";
 import { useCart } from "@/components/store/cart/cart-provider";
@@ -86,6 +86,7 @@ export function RegisterForm({ next }: { next?: string }) {
   const [values, setValues] = useState({ name: "", email: "", phone: "", password: "" });
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const [formError, setFormError] = useState("");
+  const [sentTo, setSentTo] = useState("");
   const [pending, startTransition] = useTransition();
   const set = (k: keyof typeof values) => (e: React.ChangeEvent<HTMLInputElement>) => {
     setValues((v) => ({ ...v, [k]: e.target.value }));
@@ -102,12 +103,37 @@ export function RegisterForm({ next }: { next?: string }) {
         setFormError(result.formError ?? "");
         return;
       }
+      if (result.next === "check-email") {
+        setSentTo(result.email);
+        return;
+      }
       await signIn("credentials", { email: result.email, password: values.password, redirect: false });
       refresh();
       const dest = safeNext(next);
-      router.replace(`${dest}${dest.includes("?") ? "&" : "?"}welcome=${result.verificationSent ? "check-email" : "1"}`);
+      router.replace(`${dest}${dest.includes("?") ? "&" : "?"}welcome=1`);
       router.refresh();
     });
+  }
+
+  if (sentTo) {
+    return (
+      <div className="space-y-5 text-center" role="status">
+        <span className="mx-auto grid size-14 place-items-center rounded-full bg-brand-500/15 text-brand-700">
+          <MailCheck className="size-7" />
+        </span>
+        <div className="space-y-2">
+          <h2 className="text-xl font-semibold">Check your inbox</h2>
+          <p className="text-muted-foreground">
+            We&apos;ve sent an email to <strong className="break-all text-foreground">{sentTo}</strong>. Tap the link in it to
+            finish creating your account — it works for 3 days.
+          </p>
+          <p className="text-sm text-muted-foreground">Can&apos;t see it? Check your spam or promotions folder.</p>
+        </div>
+        <Button type="button" variant="outline" size="lg" className="w-full" onClick={() => setSentTo("")}>
+          Use a different email
+        </Button>
+      </div>
+    );
   }
 
   return (

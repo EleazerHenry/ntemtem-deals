@@ -4,7 +4,14 @@ import bcrypt from "bcryptjs";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { Prisma } from "@prisma/client";
-import { attachGuestOrders, getCustomer, sendPasswordResetEmail, sendVerificationEmail } from "@/lib/account";
+import {
+  attachGuestOrders,
+  getCustomer,
+  sendExistingAccountEmail,
+  sendPasswordResetEmail,
+  sendSignupEmail,
+  sendVerificationEmail,
+} from "@/lib/account";
 import { emailConfigured, emailLogLinks } from "@/lib/email";
 import { prisma } from "@/lib/prisma";
 import { LIMITS, clientIp, hit, waitLabel } from "@/lib/rate-limit";
@@ -15,9 +22,16 @@ import { emailSchema, fieldErrors, newPasswordSchema, registerSchema, type Field
 const emailOn = () => emailConfigured() || emailLogLinks();
 
 export type RegisterResult =
-  | { ok: true; email: string; verificationSent: boolean }
+  // "check-email": nothing is created until they tap the link we emailed (the usual case)
+  // "signed-up": the account exists now (only when email isn't switched on)
+  | { ok: true; email: string; next: "check-email" | "signed-up" }
   | { ok: false; fieldErrors?: FieldErrors<"name" | "email" | "phone" | "password">; formError?: string };
 
+/**
+ * Registering answers the same way whether or not the email already has an
+ * account, so the form can't be used to find out who shops here. The inbox
+ * gets either a link that creates the account, or a note that one exists.
+ */
 export async function registerCustomer(input: { name: string; email: string; phone: string; password: string }): Promise<RegisterResult> {
   const parsed = registerSchema.safeParse(input);
   if (!parsed.success) return { ok: false, fieldErrors: fieldErrors(parsed.error) };
@@ -25,20 +39,39 @@ export async function registerCustomer(input: { name: string; email: string; pho
   const limit = await hit(`register:ip:${await clientIp()}`, LIMITS.registerPerIp);
   if (!limit.ok) return { ok: false, formError: `Too many new accounts from this network. Try again in ${waitLabel(limit.retryAfterSeconds)}.` };
 
-  try {
-    const exists = await prisma.user.findUnique({ where: { email }, select: { id: true } });
-    if (exists) return { ok: false, fieldErrors: { email: "There's already an account with this email. Sign in instead." } };
+  if (!emailOn()) return registerWithoutEmail({ name, email, phone, password });
 
-    const user = await prisma.user.create({
-      data: { name, email, phone, passwordHash: await bcrypt.hash(password, 12), role: "CUSTOMER" },
-      select: { id: true, name: true, email: true },
-    });
-    const { sent } = await sendVerificationEmail(user);
-    return { ok: true, email, verificationSent: sent };
-  } catch (error) {
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-      return { ok: false, fieldErrors: { email: "There's already an account with this email. Sign in instead." } };
+  try {
+    // Hashed on both paths, so the time taken doesn't give the answer away either
+    const passwordHash = await bcrypt.hash(password, 12);
+    // Per inbox: quietly stop sending after a few (the answer stays the same)
+    const perEmail = await hit(`register:email:${email}`, LIMITS.registerPerEmail);
+    if (perEmail.ok) {
+      const existing = await prisma.user.findUnique({ where: { email }, select: { name: true, email: true } });
+      const { sent } = existing
+        ? await sendExistingAccountEmail(existing)
+        : await sendSignupEmail({ name, email, phone, passwordHash });
+      if (!sent) return { ok: false, formError: "We couldn't send the confirmation email just now. Please try again in a minute." };
     }
+    return { ok: true, email, next: "check-email" };
+  } catch (error) {
+    console.error("registerCustomer failed", error);
+    return { ok: false, formError: "Couldn't create your account. Please try again." };
+  }
+}
+
+/** Fallback while email is off (local development): create the account straight away. */
+async function registerWithoutEmail({ name, email, phone, password }: { name: string; email: string; phone: string | null; password: string }): Promise<RegisterResult> {
+  const taken = { ok: false as const, fieldErrors: { email: "There's already an account with this email. Sign in instead." } };
+  try {
+    if (await prisma.user.findUnique({ where: { email }, select: { id: true } })) return taken;
+    await prisma.user.create({
+      data: { name, email, phone, passwordHash: await bcrypt.hash(password, 12), role: "CUSTOMER" },
+      select: { id: true },
+    });
+    return { ok: true, email, next: "signed-up" };
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return taken;
     console.error("registerCustomer failed", error);
     return { ok: false, formError: "Couldn't create your account. Please try again." };
   }

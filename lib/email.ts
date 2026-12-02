@@ -80,3 +80,33 @@ export function resetPasswordMessage(name: string, url: string) {
     text: `Hi ${first}, reset your Ntemtem Deals password: ${url}\nThe link works for 1 hour.`,
   };
 }
+
+/** Sent when someone registers with a new email: the account is made when they tap the link. */
+export function signupMessage(name: string, url: string) {
+  const first = name.split(/\s+/)[0] || "there";
+  return {
+    subject: "Finish creating your Ntemtem Deals account",
+    html: layout(
+      `One tap and you're in, ${first}`,
+      `<p style="font-size:15px;line-height:1.6;margin:0">Confirm this is your email to finish creating your account. Any earlier orders you placed with it will be added, so you can track them all in one place.</p>`,
+      { label: "Confirm and create my account", url },
+      "This link works for 3 days. If you didn't try to sign up, ignore this email — no account is created.",
+    ),
+    text: `Hi ${first}, confirm your email to finish creating your Ntemtem Deals account: ${url}\nThe link works for 3 days. If you didn't sign up, ignore this email.`,
+  };
+}
+
+/** Sent when someone registers with an email that already has an account. */
+export function existingAccountMessage(name: string, signInUrl: string, resetUrl: string) {
+  const first = name.split(/\s+/)[0] || "there";
+  return {
+    subject: "You already have a Ntemtem Deals account",
+    html: layout(
+      `You already have an account, ${first}`,
+      `<p style="font-size:15px;line-height:1.6;margin:0">Someone (hopefully you) just tried to create a new account with this email. You don't need a new one — sign in with your existing password.</p>`,
+      { label: "Sign in", url: signInUrl },
+      `Forgot your password? <a href="${esc(resetUrl)}" style="color:#1A1A1A;font-weight:600">Reset it here</a>. If this wasn't you, you can ignore this email — nothing has changed on your account.`,
+    ),
+    text: `Hi ${first}, someone just tried to create a new Ntemtem Deals account with this email. You already have one — sign in: ${signInUrl}\nForgot your password? Reset it: ${resetUrl}\nIf this wasn't you, ignore this email.`,
+  };
+}
