@@ -2,11 +2,13 @@
 
 import bcrypt from "bcryptjs";
 import { getServerSession } from "next-auth";
+import { headers } from "next/headers";
 import { Prisma } from "@prisma/client";
 import { sendVerificationEmail } from "@/lib/account";
 import { authOptions } from "@/lib/auth";
 import { loadCartView, resolveCart } from "@/lib/cart";
 import { checkCoupon, getDeliveryZones, isValidOrderKey, servesCity, nextOrderNumber, orderKey, orderPath, orderTotal } from "@/lib/checkout";
+import { paystackSecret, startOrderPayment } from "@/lib/paystack";
 import { prisma } from "@/lib/prisma";
 import { LIMITS, clientIp, hit, waitLabel } from "@/lib/rate-limit";
 import {
@@ -37,7 +39,7 @@ export async function applyCoupon(code: string): Promise<CouponResult> {
 }
 
 export type PlaceOrderResult =
-  | { ok: true; redirectTo: string; orderNumber: string; orderKey: string }
+  | { ok: true; redirectTo: string; orderNumber: string; orderKey: string; payUrl: string | null }
   | {
       ok: false;
       fieldErrors?: CheckoutFieldErrors;
@@ -49,28 +51,46 @@ export type PlaceOrderResult =
 
 class CouponUsedUp extends Error {}
 
+/** Same checks as /api/payments/initialize (the order was just made, so it's theirs and unpaid). */
+async function startPaymentNow(order: { id: string; orderNumber: string; total: number; email: string }): Promise<string | null> {
+  try {
+    const limit = await hit(`pay:ip:${await clientIp()}`, LIMITS.payPerIp);
+    if (!limit.ok) return null;
+    const h = await headers();
+    const host = h.get("host");
+    if (!host) return null;
+    const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
+    return await startOrderPayment(order, `${proto}://${host}`);
+  } catch (error) {
+    console.error("placeOrder: couldn't start the payment", error);
+    return null;
+  }
+}
+
 export async function placeOrder(input: CheckoutInput): Promise<PlaceOrderResult> {
   const parsed = checkoutSchema.safeParse(input);
   if (!parsed.success) return { ok: false, fieldErrors: checkoutFieldErrors(parsed.error) };
   const data = parsed.data;
-  const limit = await hit(`order:ip:${await clientIp()}`, LIMITS.orderPerIp);
-  if (!limit.ok) return { ok: false, formError: `Too many orders in a short time. Try again in ${waitLabel(limit.retryAfterSeconds)}, or message us on WhatsApp.` };
-
   try {
-    const session = await getServerSession(authOptions);
-    const user = session?.user?.id
-      ? await prisma.user.findUnique({ where: { id: session.user.id }, select: { id: true } })
-      : null;
+    // Everything below is recomputed here — nothing about money comes from the browser.
+    // These reads don't depend on each other, so they run side by side.
+    const [limit, user, cartAndView, zones] = await Promise.all([
+      clientIp().then((ip) => hit(`order:ip:${ip}`, LIMITS.orderPerIp)),
+      getServerSession(authOptions).then((session) =>
+        session?.user?.id ? prisma.user.findUnique({ where: { id: session.user.id }, select: { id: true } }) : null,
+      ),
+      resolveCart({ create: false }).then(async (cart) => (cart ? { cart, view: await loadCartView(cart.id) } : null)),
+      getDeliveryZones(),
+    ]);
+    if (!limit.ok) return { ok: false, formError: `Too many orders in a short time. Try again in ${waitLabel(limit.retryAfterSeconds)}, or message us on WhatsApp.` };
 
-    // Everything below is recomputed here — nothing about money comes from the browser
-    const cart = await resolveCart({ create: false });
-    const view = cart ? await loadCartView(cart.id) : null;
+    const cart = cartAndView?.cart;
+    const view = cartAndView?.view;
     if (!cart || !view || view.count === 0) return { ok: false, formError: "Your cart is empty.", cartChanged: true };
     if (view.lines.some((l) => l.unavailable)) {
       return { ok: false, formError: "Some items are no longer available. Remove them from your cart, then try again.", cartChanged: true };
     }
 
-    const zones = await getDeliveryZones();
     if (!servesCity(zones, data.city, data.method)) {
       return { ok: false, fieldErrors: { city: data.method === "pickup" ? "Free pickup isn't available in that city." : "We don't deliver to that city yet." } };
     }
@@ -167,7 +187,10 @@ export async function placeOrder(input: CheckoutInput): Promise<PlaceOrderResult
           },
           { timeout: 20_000, maxWait: 10_000 },
         );
-        return { ok: true, redirectTo: orderPath(order), orderNumber: order.orderNumber, orderKey: orderKey(order.id) };
+        // Straight on to Paystack in the same request — no second trip from the phone.
+        // If it can't start, the browser falls back to the order page's pay button as before.
+        const payUrl = paystackSecret() ? await startPaymentNow({ ...order, total, email: data.email }) : null;
+        return { ok: true, redirectTo: orderPath(order), orderNumber: order.orderNumber, orderKey: orderKey(order.id), payUrl };
       } catch (error) {
         if (error instanceof CouponUsedUp) {
           return { ok: false, fieldErrors: { couponCode: "That code was just used up. Remove it to continue." } };

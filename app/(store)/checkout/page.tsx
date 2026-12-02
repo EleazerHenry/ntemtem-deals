@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { getServerSession } from "next-auth";
+import { preconnect } from "react-dom";
 import { CheckoutForm } from "@/components/store/checkout/checkout-form";
 import { authOptions } from "@/lib/auth";
 import { getDeliveryZones } from "@/lib/checkout";
@@ -10,17 +11,20 @@ export const metadata: Metadata = { title: "Checkout", robots: { index: false } 
 
 export default async function CheckoutPage() {
   const [zones, session] = await Promise.all([getDeliveryZones(), getServerSession(authOptions)]);
-  const user = session?.user?.id
-    ? await prisma.user.findUnique({ where: { id: session.user.id }, select: { name: true, email: true, phone: true } })
-    : null;
-  // Signed-in: start from their default (or latest) delivery address
-  const address = session?.user?.id
-    ? await prisma.address.findFirst({
-        where: { userId: session.user.id, NOT: { area: "Free pickup" } },
-        orderBy: [{ isDefault: "desc" }, { createdAt: "desc" }],
-        select: { fullName: true, phone: true, city: true, area: true, landmark: true },
-      })
-    : null;
+  const userId = session?.user?.id;
+  // Both lookups at once; signed-in shoppers start from their default (or latest) delivery address
+  const [user, address] = userId
+    ? await Promise.all([
+        prisma.user.findUnique({ where: { id: userId }, select: { name: true, email: true, phone: true } }),
+        prisma.address.findFirst({
+          where: { userId, NOT: { area: "Free pickup" } },
+          orderBy: [{ isDefault: "desc" }, { createdAt: "desc" }],
+          select: { fullName: true, phone: true, city: true, area: true, landmark: true },
+        }),
+      ])
+    : [null, null];
+  // Paystack's checkout opens right after "Place order": connect to it while they fill the form
+  if (paystackSecret()) preconnect("https://checkout.paystack.com");
 
   return (
     <div className="mx-auto max-w-6xl px-4 pt-6 pb-16 sm:px-8 sm:pt-10">

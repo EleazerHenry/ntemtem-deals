@@ -63,6 +63,39 @@ export function initializeTransaction(input: {
   });
 }
 
+/**
+ * Starts paying for an order: records a fresh reference and creates the Paystack
+ * transaction, returning Paystack's checkout URL. The two run side by side (the
+ * customer can't pay before we answer, so the record is always there first);
+ * if either fails, nothing is returned and the customer isn't sent to pay.
+ */
+export async function startOrderPayment(
+  order: { id: string; orderNumber: string; total: Prisma.Decimal | number; email: string },
+  siteOrigin: string,
+) {
+  // A fresh reference every attempt (Paystack refuses to reuse one); the latest is what we track
+  const reference = newReference(order.orderNumber);
+  const [, tx] = await Promise.all([
+    prisma.payment.upsert({
+      where: { orderId: order.id },
+      create: { orderId: order.id, reference, amount: order.total, status: "PENDING" },
+      update: { reference, amount: order.total, status: "PENDING", method: null },
+    }),
+    initializeTransaction({
+      email: order.email,
+      amount: Number(order.total),
+      reference,
+      callbackUrl: new URL("/api/payments/callback", siteOrigin).toString(),
+      metadata: {
+        order_id: order.id,
+        order_number: order.orderNumber,
+        custom_fields: [{ display_name: "Order", variable_name: "order_number", value: order.orderNumber }],
+      },
+    }),
+  ]);
+  return tx.authorization_url;
+}
+
 export type PaystackTransaction = {
   status: string; // success | failed | abandoned | ongoing | pending | reversed
   reference: string;

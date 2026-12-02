@@ -142,7 +142,8 @@ export function CheckoutForm({
       const result = await placeOrder(input);
       if (result.ok) {
         // Straight to Paystack; the order page (with its pay button) is the fallback
-        const payUrl = paymentsEnabled ? await startPayment(result.orderNumber, result.orderKey) : null;
+        // The order request normally starts the payment too; ask separately only if it couldn't
+        const payUrl = result.payUrl ?? (paymentsEnabled ? await startPayment(result.orderNumber, result.orderKey) : null);
         if (payUrl) {
           rememberPendingOrder(result.redirectTo);
           setLeaving(true);
