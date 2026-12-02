@@ -190,10 +190,14 @@ function longestEstimate(estimates: string[]) {
 export type AddResult = { ok: true; cart: CartView; lineId: string; capped: boolean } | { ok: false; error: string };
 
 export async function addItem(productId: string, variantId: string | null, quantity: number): Promise<AddResult> {
-  const product = await prisma.product.findFirst({
-    where: { id: productId, isActive: true },
-    select: { hasVariants: true, variants: { where: { isActive: true }, select: { id: true } } },
-  });
+  // The product check and finding the cart don't depend on each other
+  const [product, found] = await Promise.all([
+    prisma.product.findFirst({
+      where: { id: productId, isActive: true },
+      select: { hasVariants: true, variants: { where: { isActive: true }, select: { id: true } } },
+    }),
+    resolveCart({ create: false }),
+  ]);
   if (!product) return { ok: false, error: "Sorry — this product isn't available any more." };
   if (product.hasVariants) {
     if (!variantId) return { ok: false, error: "Please choose an option first." };
@@ -202,16 +206,30 @@ export async function addItem(productId: string, variantId: string | null, quant
     return { ok: false, error: "That option isn't available any more." };
   }
 
-  const cart = await resolveCart({ create: true });
+  // Only a first-ever add makes a new cart
+  const cart = found ?? (await resolveCart({ create: true }));
   if (!cart) return { ok: false, error: "Couldn't open your cart. Please try again." };
 
-  const lineCount = await prisma.cartItem.count({ where: { cartId: cart.id } });
-  const existing = await prisma.cartItem.findFirst({ where: { cartId: cart.id, productId, variantId }, select: { id: true } });
-  if (!existing && lineCount >= MAX_LINES) return { ok: false, error: "Your cart is full. Check out or remove something first." };
+  // One read answers both "is the cart full?" and "is this already in it?"
+  const lines = await prisma.cartItem.findMany({ where: { cartId: cart.id }, select: { id: true, productId: true, variantId: true, quantity: true } });
+  const existing = lines.find((l) => l.productId === productId && l.variantId === variantId);
+  if (!existing && lines.length >= MAX_LINES) return { ok: false, error: "Your cart is full. Check out or remove something first." };
 
-  const { capped } = await addToLine(cart.id, productId, variantId, quantity);
-  const line = await prisma.cartItem.findFirst({ where: { cartId: cart.id, productId, variantId }, select: { id: true } });
-  return { ok: true, cart: await loadCartView(cart.id), lineId: line!.id, capped };
+  let lineId: string;
+  let capped: boolean;
+  if (existing) {
+    await prisma.cartItem.update({ where: { id: existing.id }, data: { quantity: Math.min(MAX_QTY, existing.quantity + quantity) } });
+    lineId = existing.id;
+    capped = existing.quantity + quantity > MAX_QTY;
+  } else {
+    const created = await prisma.cartItem.create({
+      data: { cartId: cart.id, productId, variantId, quantity: Math.min(MAX_QTY, quantity) },
+      select: { id: true },
+    });
+    lineId = created.id;
+    capped = quantity > MAX_QTY;
+  }
+  return { ok: true, cart: await loadCartView(cart.id), lineId, capped };
 }
 
 /** 0 removes the line. Only lines in the visitor's own cart can be touched. */
