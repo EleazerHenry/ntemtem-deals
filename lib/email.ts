@@ -38,18 +38,32 @@ export async function sendEmail(message: { to: string; subject: string; html: st
   }
 }
 
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+
+/**
+ * The live site's address, for links and images in emails. Never taken from request
+ * headers (a forged Host would put another domain in the email).
+ */
+export function siteOrigin() {
+  const url =
+    process.env.NEXT_PUBLIC_SITE_URL ||
+    (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "http://localhost:3000");
+  return url.replace(/\/$/, "");
+}
+
+// The logo must load from a public address: an inbox can't see localhost
+const logoUrl = () => `${(process.env.NEXT_PUBLIC_SITE_URL || "https://ntemtemdeals.com").replace(/\/$/, "")}/brand/logo-horizontal.png`;
 
 /** Simple branded layout that renders well in Gmail and on phones. */
-function layout(title: string, body: string, button: { label: string; url: string }, footnote: string) {
-  return `<!doctype html><html><body style="margin:0;background:#FBF8F4;font-family:Segoe UI,Helvetica,Arial,sans-serif;color:#1A1A1A">
+export function layout(title: string, body: string, button: { label: string; url: string } | null, footnote: string) {
+  return `<!doctype html><html><head><meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"></head><body style="margin:0;background:#FBF8F4;font-family:Segoe UI,Helvetica,Arial,sans-serif;color:#1A1A1A">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 16px">
-<table role="presentation" width="100%" style="max-width:520px;background:#ffffff;border-radius:20px;overflow:hidden" cellpadding="0" cellspacing="0">
-<tr><td style="height:5px;background:linear-gradient(90deg,#CE1126 0 33%,#FCD116 33% 66%,#006B3F 66%)"></td></tr>
-<tr><td style="padding:32px 32px 8px"><div style="font-size:18px;font-weight:700">Ntemtem <span style="color:#F7941D">Deals</span></div></td></tr>
+<table role="presentation" width="100%" style="max-width:560px;background:#ffffff;border-radius:20px;overflow:hidden" cellpadding="0" cellspacing="0">
+<tr><td style="height:5px;line-height:5px;font-size:0;background:linear-gradient(90deg,#CE1126 0 33%,#FCD116 33% 66%,#006B3F 66%)"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td width="33%" height="5" bgcolor="#CE1126" style="font-size:0;line-height:0">&nbsp;</td><td width="34%" height="5" bgcolor="#FCD116" style="font-size:0;line-height:0">&nbsp;</td><td width="33%" height="5" bgcolor="#006B3F" style="font-size:0;line-height:0">&nbsp;</td></tr></table></td></tr>
+<tr><td style="padding:28px 32px 4px"><img src="${logoUrl()}" width="200" height="48" alt="Ntemtem Deals" style="display:block;width:200px;max-width:100%;height:auto;border:0;outline:none;text-decoration:none;font-size:20px;font-weight:700;line-height:48px;color:#1A1A1A"></td></tr>
 <tr><td style="padding:8px 32px 0"><h1 style="font-size:24px;line-height:1.25;margin:16px 0 8px">${esc(title)}</h1>${body}</td></tr>
-<tr><td style="padding:24px 32px"><a href="${button.url}" style="display:inline-block;background:#F7941D;color:#1A1A1A;font-weight:700;text-decoration:none;padding:14px 24px;border-radius:12px">${esc(button.label)}</a></td></tr>
-<tr><td style="padding:0 32px 32px;font-size:13px;color:#6b6460">${footnote}<br><br>If the button doesn't work, copy this link:<br><span style="word-break:break-all">${esc(button.url)}</span></td></tr>
+${button ? `<tr><td style="padding:24px 32px"><a href="${esc(button.url)}" style="display:inline-block;background:#F7941D;color:#1A1A1A;font-weight:700;text-decoration:none;padding:14px 24px;border-radius:12px">${esc(button.label)}</a></td></tr>` : '<tr><td style="padding:12px 0"></td></tr>'}
+<tr><td style="padding:0 32px 32px;font-size:13px;color:#6b6460">${footnote}${button ? `<br><br>If the button doesn't work, copy this link:<br><span style="word-break:break-all">${esc(button.url)}</span>` : ""}</td></tr>
 </table></td></tr></table></body></html>`;
 }
 

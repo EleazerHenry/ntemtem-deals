@@ -93,6 +93,10 @@ Setup when the client's keys arrive (lib/paystack.ts, app/api/payments/*):
 - Every payment is re-verified server-side (amount in pesewas + GHS) and
   settling is idempotent (callback and webhook can both arrive).
 - Never send the LIVE secret key over chat/email — paste it into Vercel.
+- When a payment is confirmed (only the call that flips it to SUCCESS, so once per
+  order), lib/order-emails.ts emails the customer a confirmation and the shop a
+  "new paid order" alert, after the response. Shop inbox: ORDER_NOTIFY_EMAIL in
+  Vercel (unset = no alert). A failed email never affects the payment.
 
 ## The two sides of the product
 

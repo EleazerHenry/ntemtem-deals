@@ -1,6 +1,7 @@
 import "server-only";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import type { Prisma } from "@prisma/client";
+import { sendPaidOrderEmails } from "@/lib/order-emails";
 import { prisma } from "@/lib/prisma";
 
 // Paystack: card + every Mobile Money network in one integration.
@@ -204,6 +205,8 @@ export async function settleTransaction(tx: PaystackTransaction): Promise<Settle
     });
     return true;
   }, { timeout: 20_000, maxWait: 10_000 }); // same headroom as checkout: a slow moment mustn't drop a real payment
+  // Only the caller that flipped it sends the emails: once per order, after the response
+  if (won) sendPaidOrderEmails(order.id);
   return { outcome: won ? "paid" : "already-paid", ...ref };
 }
 
