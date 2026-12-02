@@ -3,7 +3,13 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { addToCart } from "@/app/(store)/cart/actions";
-import type { CartView } from "@/lib/cart";
+import type { CartLine, CartView } from "@/lib/cart";
+
+/** Everything about a line except what the server decides (its id and the totals). */
+export type LinePreview = Omit<CartLine, "id" | "productId" | "variantId" | "quantity" | "lineTotal" | "unavailable">;
+
+const MAX_QTY = 10;
+const PENDING_LINE = "pending-";
 
 type CartContextValue = {
   /** null while the first load is in flight */
@@ -12,7 +18,8 @@ type CartContextValue = {
   setOpen: (open: boolean) => void;
   /** Line to highlight after an add */
   justAdded: string | null;
-  add: (productId: string, variantId: string | null, quantity: number) => Promise<boolean>;
+  /** `preview` (what the product page already shows) lets the drawer open instantly */
+  add: (productId: string, variantId: string | null, quantity: number, preview?: LinePreview) => Promise<boolean>;
   setQuantity: (lineId: string, quantity: number) => void;
   remove: (lineId: string) => void;
   /** Reload from the server (e.g. after checkout emptied it) */
@@ -28,6 +35,7 @@ export function useCart() {
 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
+const upper = (e: string) => Math.max(...(e.match(/\d+/g)?.map(Number) ?? [0]));
 
 // Changes still unsent when the page was left, re-applied on the next page load
 const PENDING_KEY = "ntd_cart_pending";
@@ -86,6 +94,11 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   // Per line: the quantity waiting to be sent, and its timer (rapid taps become one request)
   const queued = useRef(new Map<string, { quantity: number; timer: ReturnType<typeof setTimeout> }>());
   const inFlight = useRef(0);
+  // The cart as last shown, for building an instant preview when something is added
+  const cartRef = useRef<CartView | null>(null);
+  useEffect(() => {
+    cartRef.current = cart;
+  }, [cart]);
 
   const refresh = useCallback(() => {
     const ticket = ++latest.current;
@@ -113,11 +126,48 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, [refresh]);
 
-  const add = useCallback(async (productId: string, variantId: string | null, quantity: number) => {
+  const add = useCallback(async (productId: string, variantId: string | null, quantity: number, preview?: LinePreview) => {
     const ticket = ++latest.current;
+    // Show it in the drawer straight away; the server's answer replaces this a moment later
+    const current = cartRef.current;
+    const shown = !!(preview && current);
+    if (preview && current) {
+      const match = current.lines.find((l) => l.productId === productId && l.variantId === variantId && !l.unavailable);
+      const lines = match
+        ? current.lines.map((l) => {
+            if (l !== match) return l;
+            const q = Math.min(MAX_QTY, l.quantity + quantity);
+            return { ...l, quantity: q, lineTotal: round2(l.unitPrice * q) };
+          })
+        : [
+            ...current.lines,
+            {
+              ...preview,
+              id: `${PENDING_LINE}${ticket}`,
+              productId,
+              variantId,
+              quantity: Math.min(MAX_QTY, quantity),
+              lineTotal: round2(preview.unitPrice * Math.min(MAX_QTY, quantity)),
+              unavailable: false,
+            },
+          ];
+      const next = withLines(current, lines);
+      const estimate = current.deliveryEstimate;
+      next.deliveryEstimate = estimate && upper(estimate) >= upper(preview.deliveryEstimate) ? estimate : preview.deliveryEstimate;
+      setCart(next);
+      setJustAdded(match?.id ?? `${PENDING_LINE}${ticket}`);
+      setOpen(true);
+    }
+
     const result = await addToCart({ productId, variantId, quantity });
     if (!result.ok) {
       toast.error(result.error);
+      if (shown) {
+        // Take the preview back out
+        setOpen(false);
+        setJustAdded(null);
+        refresh();
+      }
       return false;
     }
     if (ticket === latest.current) setCart(result.cart);
@@ -125,7 +175,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     setOpen(true);
     if (result.capped) toast.info("You can order up to 10 of each item — we've set it to 10.");
     return true;
-  }, []);
+  }, [refresh]);
 
   const send = useCallback(
     (lineId: string, quantity: number) => {
@@ -149,6 +199,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
   const change = useCallback(
     (lineId: string, quantity: number) => {
+      // A line still being saved has no id on the server yet; the reply arrives in a moment
+      if (lineId.startsWith(PENDING_LINE)) return;
       // Show it immediately…
       setCart((current) => {
         if (!current) return current;

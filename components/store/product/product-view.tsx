@@ -86,7 +86,18 @@ export function ProductView({
       return;
     }
     setAdding(true);
-    const added = await cart.add(product.id, selected?.id ?? null, qty);
+    const unitPrice = selected?.price ?? product.price;
+    const wasUnit = selected ? selected.compareAtPrice : product.compareAtPrice;
+    const added = await cart.add(product.id, selected?.id ?? null, qty, {
+      slug: product.slug,
+      name: product.name,
+      variantName: selected?.name ?? null,
+      image: (selected?.imageIndex != null ? product.images[selected.imageIndex] : undefined) ?? product.images[0] ?? null,
+      unitPrice,
+      compareAtUnit: wasUnit !== null && wasUnit > unitPrice ? wasUnit : null,
+      deliveryEstimate: product.deliveryEstimate,
+      shippingFee: product.shippingFee,
+    });
     setAdding(false);
     if (added) setQty(1);
   }
