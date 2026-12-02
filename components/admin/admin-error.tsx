@@ -3,6 +3,7 @@
 import { useEffect, useTransition } from "react";
 import { Loader2, RotateCw, WifiOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { reportError } from "@/lib/report-error";
 
 /** Shown when an admin page can't load — usually the connection to the database dropped. */
 export function AdminError({ error, retry }: { error: Error & { digest?: string }; retry: () => void }) {
@@ -10,6 +11,7 @@ export function AdminError({ error, retry }: { error: Error & { digest?: string 
 
   useEffect(() => {
     console.error(error);
+    reportError(error);
   }, [error]);
 
   return (
