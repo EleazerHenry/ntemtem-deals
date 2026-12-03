@@ -104,6 +104,7 @@ export type PaystackTransaction = {
   currency: string;
   channel?: string; // card | mobile_money | …
   paid_at?: string | null;
+  created_at?: string | null; // when the transaction was started
   gateway_response?: string;
 };
 
@@ -126,12 +127,20 @@ export function isValidWebhookSignature(rawBody: string, signature: string | nul
  * verified it) — so when it succeeded for the full order total and the order
  * isn't paid yet, point the order's payment at that reference instead of
  * dropping it as unknown.
+ *
+ * Only attempts started AFTER the order was created count: order numbers can be
+ * reused (deleted test orders), so an old payment for an earlier NTD-0003 must
+ * never settle a new NTD-0003 that happens to cost the same.
  */
+const CLOCK_SLACK_MS = 5 * 60_000; // Paystack's clock vs the database's
+
 async function adoptEarlierAttempt<S extends Prisma.PaymentSelect>(tx: PaystackTransaction, select: S) {
   const orderNumber = tx.reference.match(/^(NTD-\d+)-[0-9a-f]{8}$/)?.[1];
   if (!orderNumber || tx.status !== "success" || tx.currency !== "GHS") return null;
-  const order = await prisma.order.findUnique({ where: { orderNumber }, select: { id: true, total: true, paymentStatus: true } });
+  const order = await prisma.order.findUnique({ where: { orderNumber }, select: { id: true, total: true, paymentStatus: true, createdAt: true } });
   if (!order || order.paymentStatus === "PAID" || tx.amount !== toPesewas(order.total.toNumber())) return null;
+  const startedAt = Date.parse(tx.created_at ?? "");
+  if (!Number.isFinite(startedAt) || startedAt < order.createdAt.getTime() - CLOCK_SLACK_MS) return null;
   const moved = await prisma.payment.updateMany({
     where: { orderId: order.id, status: { not: "SUCCESS" } },
     data: { reference: tx.reference, amount: order.total, status: "PENDING" },
