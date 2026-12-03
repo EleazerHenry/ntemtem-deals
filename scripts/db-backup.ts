@@ -5,7 +5,8 @@
 //
 // READ-ONLY. It never writes to the live database:
 //   - pg_dump runs in a read-only snapshot (that's how pg_dump works);
-//   - the row counts run inside a READ ONLY transaction.
+//   - the row counts are plain SELECTs, sent in a READ ONLY transaction
+//     after the dump has finished.
 //
 // Output: backups/ntemtem-<date>_<time>.sql (plain SQL, the "public" schema —
 // every table the store uses). backups/ is gitignored.
@@ -52,7 +53,7 @@
 // ============================================================
 
 import { spawn, execFileSync } from "node:child_process";
-import { createReadStream, existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
+import { createReadStream, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
 import readline from "node:readline";
 import { PrismaClient } from "@prisma/client";
@@ -98,25 +99,40 @@ function findPgDump(): string {
   throw new Error("pg_dump 17+ not found. Install it with:  winget install PostgreSQL.PostgreSQL.17  (or set PG_DUMP to its path)");
 }
 
-/** Live counts for every table, inside a read-only transaction. */
+/**
+ * Live row counts for every table. Two short queries, nothing held open:
+ *  1. the table list;
+ *  2. every count in ONE statement, sent as a batch with SET TRANSACTION READ ONLY
+ *     (a batch isn't an interactive transaction, so there's no 5 s timeout to hit,
+ *     and the read-only flag means even a mistake here couldn't write).
+ * Runs after pg_dump has finished — never alongside it.
+ */
 async function liveCounts(): Promise<Map<string, number>> {
   const prisma = new PrismaClient();
   try {
-    return await prisma.$transaction(async (tx) => {
-      await tx.$executeRawUnsafe("SET TRANSACTION READ ONLY");
-      const tables = await tx.$queryRawUnsafe<{ table_name: string }[]>(
-        "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY 1",
-      );
-      const counts = new Map<string, number>();
-      for (const { table_name } of tables) {
-        const [row] = await tx.$queryRawUnsafe<{ n: bigint }[]>(`SELECT count(*) AS n FROM "public"."${table_name.replace(/"/g, '""')}"`);
-        counts.set(table_name, Number(row.n));
-      }
-      return counts;
-    });
+    const tables = await prisma.$queryRawUnsafe<{ table_name: string }[]>(
+      "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY 1",
+    );
+    if (tables.length === 0) throw new Error("No tables found in the live database's public schema");
+    const ident = (t: string) => `"public"."${t.replace(/"/g, '""')}"`;
+    const lit = (t: string) => `'${t.replace(/'/g, "''")}'`;
+    const sql = tables.map(({ table_name: t }) => `SELECT ${lit(t)} AS t, count(*)::bigint AS n FROM ${ident(t)}`).join(" UNION ALL ");
+    const [, rows] = await prisma.$transaction([
+      prisma.$executeRawUnsafe("SET TRANSACTION READ ONLY"),
+      prisma.$queryRawUnsafe<{ t: string; n: bigint }[]>(sql),
+    ]);
+    return new Map(rows.map((r) => [r.t, Number(r.n)]));
   } finally {
     await prisma.$disconnect();
   }
+}
+
+/** pg_dump's last comment line is only written once everything else is. */
+async function endsWithDumpComplete(file: string): Promise<boolean> {
+  const lines = readline.createInterface({ input: createReadStream(file, "utf8"), crlfDelay: Infinity });
+  let seen = false;
+  for await (const line of lines) if (line === "-- PostgreSQL database dump complete") seen = true;
+  return seen;
 }
 
 /** Rows per table inside the dump file (lines between "COPY public.x … FROM stdin;" and "\."). */
@@ -145,22 +161,55 @@ async function main() {
   const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
   mkdirSync("backups", { recursive: true });
   const file = path.join("backups", `ntemtem-${stamp}.sql`);
+  // pg_dump writes to a ".partial" file; it only gets the real name once pg_dump
+  // succeeded AND the file ends with pg_dump's "dump complete" line. A failed or
+  // interrupted run deletes the partial file, so a half-written .sql never exists.
+  const partial = `${file}.partial`;
+  const dropPartial = () => rmSync(partial, { force: true });
 
   // Password goes in the environment, not on the command line
   const password = decodeURIComponent(url.password);
   url.password = "";
   console.log(`Dumping ${url.hostname}:${url.port}${url.pathname} (schema public) → ${file}`);
-  await new Promise<void>((resolve, reject) => {
-    const child = spawn(
-      pgDump,
-      ["--dbname", url.toString(), "--schema=public", "--no-owner", "--no-privileges", "--format=plain", "--encoding=UTF8", "--file", file],
-      { stdio: ["ignore", "inherit", "inherit"], env: { ...process.env, PGPASSWORD: password, PGSSLMODE: "require" } },
-    );
-    child.on("error", reject);
-    child.on("exit", (code) => (code === 0 ? resolve() : reject(new Error(`pg_dump exited with code ${code}`))));
-  });
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const child = spawn(
+        pgDump,
+        ["--dbname", url.toString(), "--schema=public", "--no-owner", "--no-privileges", "--format=plain", "--encoding=UTF8", "--file", partial],
+        { stdio: ["ignore", "inherit", "inherit"], env: { ...process.env, PGPASSWORD: password, PGSSLMODE: "require" } },
+      );
+      const stop = () => {
+        child.kill();
+        reject(new Error("Stopped before the dump finished"));
+      };
+      process.once("SIGINT", stop);
+      child.on("error", reject);
+      child.on("exit", (code) => {
+        process.off("SIGINT", stop);
+        if (code === 0) resolve();
+        else reject(new Error(`pg_dump exited with code ${code}`));
+      });
+    });
+    if (!(await endsWithDumpComplete(partial))) throw new Error("The dump file is incomplete (no \"dump complete\" line at the end)");
+    renameSync(partial, file);
+  } catch (error) {
+    dropPartial();
+    throw new Error(`Backup FAILED — no backup file was kept. ${error instanceof Error ? error.message : error}`);
+  }
 
-  const [live, dumped] = await Promise.all([liveCounts(), dumpCounts(file)]);
+  const dumped = await dumpCounts(file);
+  let live: Map<string, number>;
+  try {
+    live = await liveCounts();
+  } catch (error) {
+    // The dump itself is complete (pg_dump succeeded and wrote its end marker); only the check failed
+    console.error(`
+Backup written: ${file}, but the live row counts couldn't be read to check it:`);
+    console.error(error instanceof Error ? error.message : error);
+    console.error("Run the script again to get a checked backup.");
+    process.exitCode = 1;
+    return;
+  }
   const sizeMb = (statSync(file).size / 1024 / 1024).toFixed(2);
 
   console.log(`\nBackup written: ${file} (${sizeMb} MB)\n`);
